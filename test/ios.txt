@@ -1,0 +1,13 @@
+def T(n,c,x=''): print(('  OK  ' if c else ' ECHEC')+' '+n+(' : '+str(x) if x!='' else ''),flush=True)
+T('reconnu comme iPhone',ev('isIOS&&!standalone')); w(400); T('conseil d’installation affiche',ev("!!document.querySelector('.notice')"),ev("document.querySelector('.notice')?.innerText.replace(/\\n/g,' ')")); shot('j1')
+ev('Settings.install()'); w(500); shot('j2'); ev('Sheets.closeAll()')
+# app installee : standalone + hauteur amputee de 47 pt
+pg.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true});window.__sh=[];navigator.canShare=()=>true;navigator.share=async o=>{__sh.push([o.files[0].name,o.files[0].size])};")
+pg.goto(URL+'?v=77'); w(1500); T('app installee : pas de conseil',ev("standalone&&!document.querySelector('.notice')")); T('hauteur corrigee a celle de l’ecran',ev("getComputedStyle(document.documentElement).getPropertyValue('--H')")=='844px',ev("innerHeight+' → '+getComputedStyle(document.documentElement).getPropertyValue('--H')"))
+with pg.expect_file_chooser() as f: ev("void Lib.import()")
+T('selecteur iOS sans filtre de type (Fichiers grise sinon les .nds)',ev("document.querySelector('input[type=file]').accept")=='' ,'multiple='+str(f.value.is_multiple())); f.value.set_files(['@/test/DuoTest.nds','@/test/Blimp.nds','@/test/roms/02.nds','@/test/roms/04.nds']); pg.wait_for_function('!Lib.importing'); w(600); ev('Sheets.closeAll()')
+ev("void Data.csv()"); w(400); T('export par la feuille de partage',ev('__sh.length')==1,ev('JSON.stringify(__sh)'))
+h0=ev('history.length'); ev("Lib.play([...Lib.games.values()].find(g=>g.title.startsWith('Cartouche')).id)"); pg.wait_for_function('Game.on',timeout=20000); w(1500); T('pas d’entree d’historique en jeu (geste retour)',ev('history.length')==h0); shot('j3')
+ev("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))"); w(1500); T('app en arriere-plan : pause et point de reprise',ev("Game.paused&&!!Sheets.top()") and ev("DB.keys('states')")!=[],ev("DB.keys('states').then(k=>k.length)")); ev("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))"); w(300)
+# app tuee sans prevenir, puis relancee
+pg.goto('about:blank'); pg.goto(URL+'?v=78'); w(1500); ev("Lib.play([...Lib.games.values()].find(g=>g.title.startsWith('Cartouche')).id)"); pg.wait_for_function('Game.on',timeout=20000); w(1200); T('app tuee puis relancee : reprise',ev('Game.resumed')); shot('j4'); ev('Game.leave()'); w(1500); ev('Settings.look()'); w(500); shot('j5'); ev("Sheets.closeAll();Lib.stats()"); w(500); shot('j6')

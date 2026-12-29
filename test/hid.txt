@@ -1,0 +1,18 @@
+def T(n,c,x=''): print(('  OK  ' if c else ' ECHEC')+' '+n+(' : '+str(x) if x!='' else ''),flush=True)
+pg.add_init_script(path='@/test/fakepad.js'); pg.goto(URL+'?v=9'); w(1500)
+if ev("Lib.here().length")<2: imp(['@/test/DuoTest.nds']); ev('Sheets.closeAll()')
+# rapports fabriques : doigt en (x,y) sur 1920x1080, clic du pave
+ev("""(()=>{window.rep=(bt,x,y,on,clic,id=5)=>{const n=bt?77:63,o=bt?1:0,v=new DataView(new ArrayBuffer(n));for(let i=0;i<4;i++)v.setUint8(o+i,128);v.setUint8(o+7,8);v.setUint8(o+9,clic?2:0);const p=o+32;v.setUint8(p,(on?0:128)|id);v.setUint8(p+1,x&255);v.setUint8(p+2,(x>>8)|((y&15)<<4));v.setUint8(p+3,y>>4);v.setUint8(p+4,128);return {reportId:bt?0x31:1,data:v}};window.dev={opened:true,productId:0x0ce6,vendorId:0x054c,receiveFeatureReport:async()=>{}}})()""")
+for bt in (0,1):
+    r=ev("(()=>{const e=rep(%d,1234,567,1,1,9);return JSON.stringify(padReport(e.reportId,e.data))})()"%bt); T('lecture du rapport '+('Bluetooth' if bt else 'USB'),r=='{"touch":true,"id":9,"x":1234,"y":567,"click":true}',r)
+T('rapport Bluetooth court ignore',ev("padReport(1,new DataView(new ArrayBuffer(9)))") is None)
+ev("void Game.start([...Lib.games.values()].find(g=>g.title.startsWith('Cartouche')),'cart')"); pg.wait_for_function('Game.on',timeout=20000); w(1200); ev("padp(14,60)"); w(300)
+ev("(async()=>{S.pad='direct';await Pads.openHid(dev)})()"); w(200); T('pave reconnu actif',ev('Pads.hidOn'))
+seen=lambda:ev("JSON.stringify([In.pen,Pads.stick.map(Math.round)])")
+ev("dev.oninputreport(rep(0,960,540,1,0))"); w(250); T('mode direct : doigt au centre = stylet pose au centre',ev("In.pen[0]===1&&Math.abs(In.pen[1]-128)<3&&Math.abs(In.pen[2]-96)<3"),seen())
+ev("dev.oninputreport(rep(0,1919,1079,1,0))"); w(200); T('coin bas droit atteint',ev("In.pen[1]===255&&In.pen[2]===191"),seen()); ev("dev.oninputreport(rep(0,0,0,1,0))"); w(200); T('coin haut gauche atteint',ev("In.pen[1]===0&&In.pen[2]===0"),seen()); ev("dev.oninputreport(rep(0,600,300,1,0))"); w(600); shot('h1')
+ev("dev.oninputreport(rep(0,600,300,0,0))"); w(200); T('doigt leve = stylet leve',ev("In.pen[0]===0"),seen())
+ev("S.pad='souris'"); ev("Pads.stick=[100,100]")
+for i in range(12): ev("dev.oninputreport(rep(1,%d,500,1,0,7))"%(800+i*25)); w(16)
+T('mode curseur : le doigt deplace sans toucher',ev("In.pen[0]===0&&Pads.stick[0]>140&&Math.abs(Pads.stick[1]-100)<1"),seen()); ev("dev.oninputreport(rep(1,1075,500,1,1,7))"); w(250); T('clic du pave = toucher l’ecran',ev("In.pen[0]===1"),seen()); shot('h2'); ev("dev.oninputreport(rep(1,1075,500,0,0,7))"); w(200); T('relache',ev("In.pen[0]===0"))
+ev("Game.leave()"); w(1500); ev("Settings.pads()"); w(500); shot('h3')

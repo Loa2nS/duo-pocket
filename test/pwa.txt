@@ -1,0 +1,10 @@
+import subprocess,re
+w(2500);print('pret hors ligne',ev('Pwa.ready'),ev("caches.keys()"),ev("(async()=>(await (await caches.open((await caches.keys())[0])).keys()).map(r=>new URL(r.url).pathname))()"))
+imp(['@/test/DuoTest.nds','@/test/roms/04.nds']);ev('Sheets.closeAll()')
+c.set_offline(True);pg.reload();w(1800);print('rechargee hors ligne :',ev('Lib.games.size'),'jeux, en ligne =',ev('navigator.onLine'))
+ev("void Game.start([...Lib.games.values()].find(g=>g.title.startsWith('Cartouche')))");pg.wait_for_function('Game.on',timeout=20000);w(2500);print('jeu hors ligne',ev('Game.stats&&Math.round(Game.stats.fps)'));ev('Game.leave()');w(1200);c.set_offline(False)
+S='@/app/src/settings.js';t=open(S).read();old=re.search(r'name="build" content="(\w+)"',open('@/docs/index.html').read())[1]
+open(S,'w').write(t+'\n// essai de mise a jour\n');print(subprocess.run(['python3','@/app/build.py'],capture_output=True,text=True).stdout.strip())
+pg.reload();w(3500);print('toast :',ev("document.querySelector('.toast,#toast')?.innerText"),'| version affichee',ev("document.querySelector('meta[name=build]').content")==old and 'ancienne')
+shot('p1');ev('Pwa.apply()');w(3000);print('apres relance : nouvelle version =',ev("document.querySelector('meta[name=build]').content")!=old,'| jeux',ev('Lib.games.size'),'| caches',ev('caches.keys()'))
+open(S,'w').write(t);subprocess.run(['python3','@/app/build.py'],capture_output=True)

@@ -1,0 +1,28 @@
+import itertools,math
+imp(['@/test/Blimp.nds']); w(800); ev('Sheets.closeAll()'); w(300); ev("void Lib.play([...Lib.games.values()].find(g=>g.title.startsWith('Blimp')).id)"); pg.wait_for_function('Game.on',timeout=20000); w(1500)
+def shapes():
+    o=[]
+    for z in ev("In.zones.map(z=>z.round?{id:z.id,c:[z.cx,z.cy,z.r]}:{id:z.id,b:[z.x,z.y,z.x+z.w,z.y+z.h]})"):
+        if z['id']=='dpad':
+            x0,y0,x1,y1=z['b'];u=(x1-x0)/3; o+= [('dpad',('b',x0+u,y0,x1-u,y1)),('dpad',('b',x0,y0+u,x1,y1-u))]
+        elif 'c' in z: o.append((z['id'],('c',*z['c'])))
+        else: o.append((z['id'],('b',*z['b'])))
+    return o
+def inter(a,b):
+    if a[0]=='c' and b[0]=='c': return math.hypot(a[1]-b[1],a[2]-b[2])<a[3]+b[3]-1
+    if a[0]=='b' and b[0]=='b': return a[1]<b[3]-1 and b[1]<a[3]-1 and a[2]<b[4]-1 and b[2]<a[4]-1
+    if a[0]=='b': a,b=b,a
+    dx=max(b[1]-a[1],0,a[1]-b[3]);dy=max(b[2]-a[2],0,a[2]-b[4]); return math.hypot(dx,dy)<a[3]-1
+n=0;bad=[]
+for (W,H,t,b,l,r) in ((390,844,47,34,0,0),(393,852,59,34,0,0),(375,667,20,0,0,0),(375,812,50,34,0,0),(430,932,59,34,0,0),(412,915,24,24,0,0),(360,740,24,24,0,0),(844,390,0,21,47,47),(667,375,0,0,0,0),(932,430,0,21,59,59),(780,360,0,0,30,0)):
+    pg.set_viewport_size({'width':W,'height':H}); ev("document.documentElement.style.cssText+=';--st:%dpx;--sb:%dpx;--sl:%dpx;--sr:%dpx'"%(t,b,l,r))
+    for k in (75,90,100,110,125):
+        for bl in ('false','true'):
+            ev("S.size=%d;S.blow=%s;sizeApp()"%(k,bl)); S_=shapes(); n+=1
+            for a,b2 in itertools.combinations(S_,2):
+                if a[0]!=b2[0] and inter(a[1],b2[1]): bad.append((W,H,k,bl,a[0],b2[0]))
+            for id,s in S_:
+                x0,y0,x1,y1=(s[1]-s[3],s[2]-s[3],s[1]+s[3],s[2]+s[3]) if s[0]=='c' else s[1:]
+                if x0<l-1 or y0<t-1 or x1>W-r+1 or y1>H-b+1: bad.append((W,H,k,bl,id,'hors zone'))
+print(n,'dispositions,',len(bad),'probleme(s)'); print(sorted(set(bad))[:24])
+pg.set_viewport_size({'width':390,'height':844}); ev("document.documentElement.style.cssText+=';--st:47px;--sb:34px;--sl:0px;--sr:0px'"); ev("S.size=125;S.blow=true;sizeApp()"); w(400); shot('k1'); ev("S.size=75;S.blow=false;sizeApp()"); w(300); shot('k2'); pg.set_viewport_size({'width':844,'height':390}); ev("document.documentElement.style.cssText+=';--st:0px;--sb:21px;--sl:47px;--sr:47px'"); ev("S.size=125;S.blow=true;sizeApp()"); w(400); shot('k3')

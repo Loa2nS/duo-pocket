@@ -1,0 +1,19 @@
+# Produits par les scripts
+/dist/
+/engine/build/
+/archive/libarchive-3.8.1*
+/archive/xz-5.8.1*
+/archive/lab
+/archive/lab.log
+/archive/xzb
+/test/roms/
+/test/cart/*.bin
+/test/cart/*.o
+/test/cart/*.elf
+__pycache__/
+# Jamais de jeu dans le depot, sauf la demo libre et la cartouche de test
+*.nds
+*.sav
+*.dsv
+!/art/Starfall.nds
+!/test/DuoTest.nds

@@ -1,0 +1,6 @@
+print('protocole',ev('location.protocol'),'| stockage prive',ev("navigator.storage&&navigator.storage.getDirectory?navigator.storage.getDirectory().then(()=>'oui',e=>e.name):'absent'"))
+imp(['@/test/DuoTest.nds','@/test/Blimp.nds','@/test/roms/06.nds']);ev('Sheets.closeAll()');print(ev("[...Lib.games.values()].map(g=>g.title+' '+(g.file?'prive':g.demo?'demo':'base')).join(' ; ')"))
+ev("void Game.start([...Lib.games.values()].find(g=>g.title.startsWith('Cartouche')))");pg.wait_for_function('Game.on',timeout=20000);w(2500);ev("In.press('keyb',K.a)");w(150);ev("In.press('keyb',0)");w(1500)
+print('jeu',ev('Game.stats&&Math.round(Game.stats.fps)'),'son',ev('Sound.ctx&&Sound.ctx.state'));ev('Game.leave()');w(1500);pg.reload();w(1800)
+print('apres rechargement',ev('Lib.games.size'),'jeux ;',ev("(async()=>{const g=[...Lib.games.values()].find(g=>g.title.startsWith('Cartouche'));const s=await DB.get('saves',g.id);return [g.saveAt>0,g.stateAt>0,s.bytes.length]})()"));shot('f1')
+ev("void Game.start([...Lib.games.values()].find(g=>g.title.startsWith('Cartouche')))");pg.wait_for_function('Game.on',timeout=20000);w(1500);print('reprise',ev('Game.resumed'));ev('Game.leave()');w(800)

@@ -1,0 +1,11 @@
+Z=0
+def T(n,c,x=''): print(('  OK  ' if c else ' ECHEC')+' '+n+(' : '+str(x) if x!='' else ''),flush=True)
+def go(W,H,t,b,l,r,n):
+    pg.set_viewport_size({'width':W,'height':H}); ev("document.documentElement.style.cssText+=';--st:%dpx;--sb:%dpx;--sl:%dpx;--sr:%dpx'"%(t,b,l,r)); ev("(()=>{let e=document.getElementById('zz');if(!e){e=document.createElement('div');e.id='zz';document.body.append(e)}e.style.cssText='position:fixed;inset:0;z-index:999;pointer-events:none;border-style:solid;border-color:rgba(255,40,40,.35);border-width:%dpx %dpx %dpx %dpx';})()"%(t,r,b,l)); ev("sizeApp()"); w(700)
+    R=ev("JSON.stringify(Screen.rects.map(r=>[r.x,r.y,r.x+r.w,r.y+r.h].map(Math.round)))"); Zs=ev("In.zones.map(z=>z.round?[z.id,z.cx-z.r,z.cy-z.r,z.cx+z.r,z.cy+z.r]:[z.id,z.x,z.y,z.x+z.w,z.y+z.h])")
+    bad=[z[0] for z in Zs if z[1]<l-1 or z[2]<t-1 or z[3]>W-r+1 or z[4]>H-b+1]; import json; br=[q for q in json.loads(R) if q[0]<l-1 or q[1]<t-1 or q[2]>W-r+1 or q[3]>H-b+1]
+    T(n,not bad and not br,(R,'hors zone : '+str(bad+br) if bad or br else '')); shot(n)
+imp(['@/test/Blimp.nds']); w(800);ev('Sheets.closeAll()');w(300); go2=ev("void Lib.play([...Lib.games.values()].find(g=>g.title.startsWith('Blimp')).id)"); pg.wait_for_function('Game.on',timeout=20000); w(2500)
+go(390,844,47,34,0,0,'iphone14_portrait'); go(844,390,0,21,47,47,'iphone14_paysage'); go(393,852,59,34,0,0,'iphone15pro_portrait'); go(375,667,20,0,0,0,'iphoneSE_portrait'); go(430,932,59,34,0,0,'promax_portrait'); go(412,915,24,24,0,0,'android_portrait'); ev("S.size=125;layout()"); go(390,844,47,34,0,0,'grandes_touches')
+ev("S.size=100;layout()"); ev("Game.leave()"); w(1200); go2=0
+pg.set_viewport_size({'width':390,'height':844}); ev("document.documentElement.style.cssText+=';--st:47px;--sb:34px;--sl:0px;--sr:0px'"); ev("document.getElementById('zz').style.borderWidth='47px 0 34px 0'"); ev('sizeApp()'); w(600); shot('biblio'); ev("Lib.card(Lib.id)"); w(600); shot('fiche')

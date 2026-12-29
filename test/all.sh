@@ -1,0 +1,12 @@
+#!/bin/bash
+# Toute la suite, a lancer avec le serveur local : cd site && python3 -m http.server 8123 --bind 127.0.0.1
+cd "$(dirname "$0")"; f='OK  \|ECHEC\|EXC\|ERR\|probleme\|visibles\|ouverture\|apres relance\|hors ligne\|apres rechargement\|reprise\|jeu '
+run() { echo "== $1"; shift; "$@" 2>&1 | grep "$f" | sed 's/^/  /'; }
+run "bibliotheque, archives, points, .sav, copies" env PROF=func timeout 280 python3 t.py phone "$(cat func.txt)" --fresh
+run "iPhone" env PROF=ios timeout 150 python3 t.py ios "$(cat ios.txt)" --fresh
+run "encoche et barre d'accueil" env PROF=safe timeout 120 python3 t.py ios "$(cat safe.txt)" --fresh
+run "110 dispositions de touches" env PROF=over timeout 120 python3 t.py ios "$(cat over.txt)" --fresh
+run "pave tactile PS5" env PROF=hid timeout 120 python3 t.py mac "$(cat hid.txt)" --fresh
+run "hors ligne et mise a jour" env SW=1 PROF=pwa timeout 140 python3 t.py phone "$(cat pwa.txt)" --fresh
+run "fichier autonome" env URL="file://$PWD/../dist/Duo%20Pocket.html" PROF=file timeout 120 python3 t.py mac "$(cat file.txt)" --fresh
+run "synchronisation a deux appareils" timeout 500 python3 sync.py

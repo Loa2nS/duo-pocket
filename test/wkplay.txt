@@ -1,0 +1,12 @@
+import base64
+def b(f): return base64.b64encode(open(f,'rb').read()).decode()
+ex("const u=s=>{const t=atob(s),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return b};window.__f=[new File([u(arguments[0]||'')],'a.nds')]") if 0 else None
+def push(f,n): return rq('POST',S+'/execute/sync',{'script':"const t=atob(arguments[0]),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);(window.__f=window.__f||[]).push(new File([b],arguments[1]));return b.length",'args':[b(f),n]})
+for f in ['DuoTest.nds','Blimp.nds','roms/03.nds','roms/07.nds']: push(f,f.split('/')[-1])
+print('import',eva("await Lib.import(__f);await new Promise(r=>setTimeout(r,600));Sheets.closeAll();return [...Lib.games.values()].map(g=>g.title+' '+(g.file||'idb')).join(', ')"))
+w(800);shot('w1')
+print('lancement',eva("const g=[...Lib.games.values()].find(g=>g.title.startsWith('Cartouche'));Game.start(g,'cart');await new Promise(r=>setTimeout(r,6000));return JSON.stringify({on:Game.on,st:Game.stats,hz:Game.hz,ctx:Sound.ctx&&Sound.ctx.state,rate:Sound.ctx&&Sound.ctx.sampleRate})"));shot('w2')
+print('touche A',eva("In.press('keyb',K.a);await new Promise(r=>setTimeout(r,200));In.press('keyb',0);await new Promise(r=>setTimeout(r,1500));const s=await DB.get('saves',Game.g.id);return s&&[s.bytes.length,s.hash]"))
+print('menu',eva("Game.menu();await new Promise(r=>setTimeout(r,2500));return (await DB.keys('states')).length+' etat(s), '+(await DB.keys('shots')).length+' vignette(s)'"));shot('w3')
+print('quitter',eva("Sheets.closeAll();await new Promise(r=>setTimeout(r,400));await Game.leave();await new Promise(r=>setTimeout(r,600));const g=Lib.sel();return JSON.stringify([g.title,g.saveAt,g.stateAt,tot(g,'l'),tot(g,'s')])"))
+print('reprise',eva("const g=[...Lib.games.values()].find(g=>g.title.startsWith('Cartouche'));Game.start(g,'resume');await new Promise(r=>setTimeout(r,4500));return JSON.stringify([Game.on,Game.resumed,Game.stats])"));shot('w4')

@@ -1,0 +1,11 @@
+pg.add_init_script(path='@/test/fakepad.js')
+exec(open('@/test/big.txt').read())
+ev("(async()=>{Lib.tv(true);document.querySelector('#lib').scrollTo(0,0)})()"); w(500); ev("padp(15,60)"); w(300)
+for i in (15,15,13): ev("padp(%d,60)"%i); w(250)
+w(500); shot('b5'); 
+for i in range(3): ev("padp(13,60)"); w(300)
+w(500); shot('b6'); ev("padp(3,60)"); w(700); shot('b7')
+print('TV : par rangee',ev("(()=>{const t=[...document.querySelectorAll('.tile')],y=t[0].getBoundingClientRect().top;return t.filter(e=>Math.abs(e.getBoundingClientRect().top-y)<3).length})()"),'| entieres visibles',ev("(()=>{const g=document.querySelector('#grid').getBoundingClientRect(),b=document.querySelector('#hints').getBoundingClientRect().top;return [...document.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.top>=g.top&&r.bottom<=b}).length})()"))
+ev('Sheets.closeAll()');w(300);ev("Lib.select(Lib.list()[0].id);Nav.focus(document.querySelector('.tile'))");w(700);shot('b8');ev("Settings.open()");w(500);shot('b9');ev('Sheets.closeAll()');w(300)
+for s in ((1280,720),(1440,900),(3840,2160)):
+    pg.set_viewport_size({'width':s[0],'height':s[1]});w(700);print(s,'entieres visibles',ev("(()=>{const g=document.querySelector('#grid').getBoundingClientRect(),b=document.querySelector('#hints').getBoundingClientRect().top;return [...document.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.top>=g.top&&r.bottom<=b}).length})()"),ev("getComputedStyle(document.querySelector('#grid')).gridTemplateColumns.split(' ').length"),'colonnes')

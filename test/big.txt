@@ -1,0 +1,7 @@
+import glob,random
+if ev("Lib.here().length")<50:
+    t=time.time(); imp(sorted(glob.glob('/tmp/r55/*.nds'))+['@/test/DuoTest.nds']); print('import de 55 ROM : %.1f s'%(time.time()-t)); w(500); ev('Sheets.closeAll()')
+    ev("""(async()=>{let i=0;const N=Date.now();for(const g of Lib.here()){if(g.demo)continue;i++;if(i%3===0){g.st={[Dev.id]:{l:1+i%7,s:900*i,t:N-i*5.3e6,f:N-9e8}};g.saveAt=N-i*5.3e6;g.stateAt=i%2?0:N-i*5.3e6}if(i%9===0){g.fav=true;g.favAt=N}await DB.put('games',g.id,g)}Lib.refresh()})()"""); w(600)
+t=time.time(); pg.reload(); pg.wait_for_function("typeof Lib!=='undefined'&&document.querySelectorAll('.tile').length>40",timeout=20000); print('ouverture avec 55 jeux : %.2f s'%(time.time()-t)); w(800)
+print('jeux',ev("document.querySelector('.tabs').innerText.replace(/\\n/g,' ')"),'| par rangee',ev("(()=>{const t=[...document.querySelectorAll('.tile')],y=t[0].getBoundingClientRect().top;return t.filter(e=>Math.abs(e.getBoundingClientRect().top-y)<3).length})()"),'| visibles',ev("[...document.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.top+r.height*.75<innerHeight-(document.querySelector('#hints')?.offsetHeight||0)}).length"))
+shot('b1'); ev("document.querySelector('#lib').scrollTo(0,520)"); w(500); shot('b2')

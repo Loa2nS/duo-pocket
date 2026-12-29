@@ -1,0 +1,30 @@
+# Test dans WebKit (moteur de Safari) : wk.py "code python utilisant ev(js), eva(js async), w(ms), shot(nom)"
+import subprocess,time,json,os,sys,urllib.request,base64,glob,signal
+code=sys.argv[1]; URL=os.environ.get('URL','http://localhost:8123/')
+env=dict(os.environ,DISPLAY=':77',WEBKIT_DISABLE_COMPOSITING_MODE=os.environ.get('NOCOMP','0'),LIBGL_ALWAYS_SOFTWARE='1',HOME='/tmp/wkhome',no_proxy='localhost,127.0.0.1',NO_PROXY='localhost,127.0.0.1',WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS='1')
+for k in('http_proxy','https_proxy','HTTP_PROXY','HTTPS_PROXY','all_proxy','ALL_PROXY'): env.pop(k,None)
+os.makedirs('/tmp/wkhome',exist_ok=True)
+px=subprocess.Popen(['Xvfb',':77','-screen','0',os.environ.get('SCR','420x900x24')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(.8)
+pd=subprocess.Popen(['WebKitWebDriver','--port=4466'],env=env,stdout=subprocess.DEVNULL,stderr=open('/tmp/wkd.log','w'));time.sleep(.8)
+op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def rq(m,p,b=None,t=90):
+    r=urllib.request.Request('http://127.0.0.1:4466'+p,method=m,data=None if b is None else json.dumps(b).encode(),headers={'Content-Type':'application/json'})
+    try: return json.load(op.open(r,timeout=t))['value']
+    except urllib.error.HTTPError as e: v=json.load(e)['value'];raise Exception(v.get('error','')+' '+v.get('message','')[:600])
+try:
+    s=rq('POST','/session',{'capabilities':{'alwaysMatch':{'browserName':'MiniBrowser','webkitgtk:browserOptions':{'binary':'/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser','args':['--automation','--autoplay-policy=allow']+os.environ.get('FEAT','').split()}}}})
+    S='/session/'+s['sessionId'];print('WebKit',s['capabilities'].get('browserVersion'))
+    rq('POST',S+'/timeouts',{'script':90000,'pageLoad':90000});rq('POST',S+'/url',{'url':URL+('?v=%d'%time.time())})
+    ev=lambda js:rq('POST',S+'/execute/sync',{'script':'return ('+js+')','args':[]})
+    ex=lambda js:rq('POST',S+'/execute/sync',{'script':js,'args':[]})
+    eva=lambda js:rq('POST',S+'/execute/async',{'script':'const d=arguments[arguments.length-1];(async()=>{'+js+'})().then(r=>d({ok:r===undefined?null:r}),e=>d({err:String(e&&e.stack||e)}))','args':[]})
+    w=lambda ms:time.sleep(ms/1000)
+    def shot(n): open(f'/tmp/{n}.png','wb').write(base64.b64decode(rq('GET',S+'/screenshot')))
+    if os.environ.get('SIZE'): W,H=map(int,os.environ['SIZE'].split('x'));rq('POST',S+'/window/rect',{'width':W,'height':H})
+    w(1500);ex("window.__e=[];addEventListener('error',e=>__e.push(String(e.message)));addEventListener('unhandledrejection',e=>__e.push('R '+String(e.reason&&e.reason.stack||e.reason)))")
+    try: exec(code)
+    except Exception as e: print('EXC',str(e)[:1200])
+    print('erreurs',ev('window.__e'))
+    rq('DELETE',S)
+except Exception as e: print('ECHEC',str(e)[:900])
+finally: pd.terminate();px.terminate()
