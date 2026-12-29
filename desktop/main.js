@@ -98,5 +98,5 @@ if (!app.requestSingleInstanceLock()) app.quit(); else {
   app.setAboutPanelOptions({ applicationName: 'Duo Pocket', copyright: 'Moteur DeSmuME, licence GPL 2 ou ultérieure', website: DEPOT });
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('window-all-closed', () => app.quit());
-  app.whenReady().then(() => { web = choisir(); if (!web) throw new Error('page absente'); ranger(); protocol.handle('duo', servir); autoriser(session.defaultSession); menu(); ouvrir(); }).catch(e => { require('electron').dialog.showErrorBox('Duo Pocket ne peut pas démarrer', 'Télécharge à nouveau l’application.\n' + e.message); app.exit(1); });
+  app.whenReady().then(() => { web = choisir(); if (!web) throw new Error('page absente'); ranger(); protocol.handle('duo', servir); autoriser(session.defaultSession); menu(); ouvrir(); }).catch(e => { console.error(e); require('electron').dialog.showErrorBox('Duo Pocket ne peut pas démarrer', 'Télécharge à nouveau l’application.\n' + e.message); app.exit(1); });
 }
