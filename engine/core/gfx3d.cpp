@@ -1452,7 +1452,7 @@ static void gfx3d_glNormal(s32 v)
 		s32 dot = vec3dot_fixed32(fixedTempNegativeHalf, normal);
 
 		s32 fixedshininess = 0;
-		if (dot > 0) //prevent shininess on opposite side
+		if (dot > 0 && fixed_diffuse > 0) //prevent shininess on opposite side (DUO POCKET: and on faces turned away from the light)
 		{
 			//we have cos(a). it seems that we need cos(2a). trig identity is a fast way to get it.
 			//cos^2(a)=(1/2)(1+cos(2a))
@@ -2398,32 +2398,36 @@ void gfx3d_GenerateRenderLists(const ClipperMode clippingMode)
 			gfx3d.indexlist.list[ctr++] = clippedPoly.index;
 	}
 	
-	//find the min and max y values for each poly.
-	//the w-division here is just an approximation to fix the shop in harvest moon island of happiness
-	//also the buttons in the knights in the nightmare frontend depend on this
-	//we process all polys here instead of just the opaque ones (which have been sorted to the beginning of the index list earlier) because
-	//1. otherwise it is basically two passes through the list and will probably run slower than one pass through the list
-	//2. most geometry is opaque which is always sorted anyway
+	// DUO POCKET: the console sorts polygons by the whole screen line of their (clipped) vertices, not by a fractional
+	// position. A decal lying a hair above its surface (kart emblems in Mario Kart DS) shares the same lines, so the
+	// order of submission decides, and its "equal" depth test finds the surface already drawn.
 	for (size_t i = 0; i < gfx3d.clippedPolyCount; i++)
 	{
-		// TODO: Possible divide by zero with the w-coordinate.
-		// Is the vertex being read correctly? Is 0 a valid value for w?
-		// If both of these questions answer to yes, then how does the NDS handle a NaN?
-		// For now, simply prevent w from being zero.
-		POLY &poly = *_clipper->GetClippedPolyByIndex(i).poly;
-		float verty = gfx3d.vertList[poly.vertIndexes[0]].y;
-		float vertw = (gfx3d.vertList[poly.vertIndexes[0]].w != 0.0f) ? gfx3d.vertList[poly.vertIndexes[0]].w : 0.00000001f;
-		verty = 1.0f-(verty+vertw)/(2*vertw);
-		poly.miny = poly.maxy = verty;
+		const CPoly &clippedPoly = _clipper->GetClippedPolyByIndex(i);
+		POLY &poly = *clippedPoly.poly;
+		const bool useRaw = (clippingMode == ClipperMode_DetermineClipOnly);
+		const size_t vtxCount = (useRaw) ? (size_t)poly.type : (size_t)clippedPoly.type;
 		
-		for (size_t j = 1; j < poly.type; j++)
+		VIEWPORT viewport;
+		viewport.decode(poly.viewport);
+		const s32 viewTop = 192 - viewport.height - ((viewport.y > 191) ? ((s32)viewport.y - 0xFF) : (s32)viewport.y);
+		
+		s32 lineMin = 0x7FFFFFFF;
+		s32 lineMax = -0x7FFFFFFF;
+		
+		for (size_t j = 0; j < vtxCount; j++)
 		{
-			verty = gfx3d.vertList[poly.vertIndexes[j]].y;
-			vertw = (gfx3d.vertList[poly.vertIndexes[j]].w != 0.0f) ? gfx3d.vertList[poly.vertIndexes[j]].w : 0.00000001f;
-			verty = 1.0f-(verty+vertw)/(2*vertw);
-			poly.miny = min(poly.miny, verty);
-			poly.maxy = max(poly.maxy, verty);
+			const VERT &vert = (useRaw) ? gfx3d.vertList[poly.vertIndexes[j]] : clippedPoly.clipVerts[j];
+			const s64 y = (s64)floorf((vert.y * 4096.0f) + 0.5f);
+			const s64 w = (s64)floorf((vert.w * 4096.0f) + 0.5f);
+			const s32 line = viewTop + ((w > 0) ? (s32)(((w - y) * (s64)viewport.height) / (2 * w)) : 0);
+			
+			lineMin = min(lineMin, line);
+			lineMax = max(lineMax, line);
 		}
+		
+		poly.miny = (float)lineMin;
+		poly.maxy = (float)lineMax;
 	}
 
 	//now we have to sort the opaque polys by y-value.

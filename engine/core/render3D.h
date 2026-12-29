@@ -25,7 +25,8 @@
 #include "./filter/filter.h"
 
 #define kUnsetTranslucentPolyID 255
-#define DEPTH_EQUALS_TEST_TOLERANCE 255
+#define DEPTH_EQUALS_TEST_TOLERANCE 255			// W-buffering
+#define DEPTH_EQUALS_TEST_TOLERANCE_Z 512		// DUO POCKET: Z-buffering, one step of the console's 15-bit depth
 
 class Render3D;
 

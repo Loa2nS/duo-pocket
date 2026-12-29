@@ -71,10 +71,11 @@
  	}
  
  	gameInfo.chipID  = 0xC2;														// The Manufacturer ID is defined by JEDEC (C2h = Macronix)
-@@ -1914,6 +1909,57 @@
+@@ -1913,6 +1908,57 @@
+ 	else
  		return arm7;
  }
- 
++
 +#ifdef DUO_WEB
 +// Duo Pocket : boucle allegee. Chaque processeur avance par petites tranches au lieu de
 +// comparer les deux horloges a chaque instruction, et les controles du debogueur sont retires.
@@ -125,11 +126,10 @@
 +	return std::make_pair(arm9, arm7);
 +}
 +#endif
-+
+ 
  #ifdef HAVE_JIT
  template<bool doarm9, bool doarm7, bool jit>
- #else
-@@ -2162,8 +2208,12 @@
+@@ -2162,7 +2208,11 @@
  				? armInnerLoop<true,true,true>(nds_timer_base,s32next,arm9,arm7)
  				: armInnerLoop<true,true,false>(nds_timer_base,s32next,arm9,arm7);
  #else
@@ -137,11 +137,10 @@
 +				std::pair<s32,s32> arm9arm7 = duoInnerLoop(nds_timer_base,s32next,arm9,arm7);
 +#else
  				std::pair<s32,s32> arm9arm7 = armInnerLoop<true,true>(nds_timer_base,s32next,arm9,arm7);
- #endif
 +#endif
+ #endif
  
  			#ifdef DEVELOPER
- 				if(singleStep)
 --- a/ROMReader.cpp
 +++ b/ROMReader.cpp
 @@ -52,8 +52,8 @@
@@ -183,6 +182,77 @@
  	void	ARparser(CHEATS_LIST& cheat);
  	char	*clearCode(char *s);
  
+--- a/gfx3d.cpp
++++ b/gfx3d.cpp
+@@ -1452,7 +1452,7 @@
+ 		s32 dot = vec3dot_fixed32(fixedTempNegativeHalf, normal);
+ 
+ 		s32 fixedshininess = 0;
+-		if (dot > 0) //prevent shininess on opposite side
++		if (dot > 0 && fixed_diffuse > 0) //prevent shininess on opposite side (DUO POCKET: and on faces turned away from the light)
+ 		{
+ 			//we have cos(a). it seems that we need cos(2a). trig identity is a fast way to get it.
+ 			//cos^2(a)=(1/2)(1+cos(2a))
+@@ -2398,32 +2398,36 @@
+ 			gfx3d.indexlist.list[ctr++] = clippedPoly.index;
+ 	}
+ 	
+-	//find the min and max y values for each poly.
+-	//the w-division here is just an approximation to fix the shop in harvest moon island of happiness
+-	//also the buttons in the knights in the nightmare frontend depend on this
+-	//we process all polys here instead of just the opaque ones (which have been sorted to the beginning of the index list earlier) because
+-	//1. otherwise it is basically two passes through the list and will probably run slower than one pass through the list
+-	//2. most geometry is opaque which is always sorted anyway
++	// DUO POCKET: the console sorts polygons by the whole screen line of their (clipped) vertices, not by a fractional
++	// position. A decal lying a hair above its surface (kart emblems in Mario Kart DS) shares the same lines, so the
++	// order of submission decides, and its "equal" depth test finds the surface already drawn.
+ 	for (size_t i = 0; i < gfx3d.clippedPolyCount; i++)
+ 	{
+-		// TODO: Possible divide by zero with the w-coordinate.
+-		// Is the vertex being read correctly? Is 0 a valid value for w?
+-		// If both of these questions answer to yes, then how does the NDS handle a NaN?
+-		// For now, simply prevent w from being zero.
+-		POLY &poly = *_clipper->GetClippedPolyByIndex(i).poly;
+-		float verty = gfx3d.vertList[poly.vertIndexes[0]].y;
+-		float vertw = (gfx3d.vertList[poly.vertIndexes[0]].w != 0.0f) ? gfx3d.vertList[poly.vertIndexes[0]].w : 0.00000001f;
+-		verty = 1.0f-(verty+vertw)/(2*vertw);
+-		poly.miny = poly.maxy = verty;
++		const CPoly &clippedPoly = _clipper->GetClippedPolyByIndex(i);
++		POLY &poly = *clippedPoly.poly;
++		const bool useRaw = (clippingMode == ClipperMode_DetermineClipOnly);
++		const size_t vtxCount = (useRaw) ? (size_t)poly.type : (size_t)clippedPoly.type;
+ 		
+-		for (size_t j = 1; j < poly.type; j++)
+-		{
+-			verty = gfx3d.vertList[poly.vertIndexes[j]].y;
+-			vertw = (gfx3d.vertList[poly.vertIndexes[j]].w != 0.0f) ? gfx3d.vertList[poly.vertIndexes[j]].w : 0.00000001f;
+-			verty = 1.0f-(verty+vertw)/(2*vertw);
+-			poly.miny = min(poly.miny, verty);
+-			poly.maxy = max(poly.maxy, verty);
+-		}
++		VIEWPORT viewport;
++		viewport.decode(poly.viewport);
++		const s32 viewTop = 192 - viewport.height - ((viewport.y > 191) ? ((s32)viewport.y - 0xFF) : (s32)viewport.y);
++		
++		s32 lineMin = 0x7FFFFFFF;
++		s32 lineMax = -0x7FFFFFFF;
++		
++		for (size_t j = 0; j < vtxCount; j++)
++		{
++			const VERT &vert = (useRaw) ? gfx3d.vertList[poly.vertIndexes[j]] : clippedPoly.clipVerts[j];
++			const s64 y = (s64)floorf((vert.y * 4096.0f) + 0.5f);
++			const s64 w = (s64)floorf((vert.w * 4096.0f) + 0.5f);
++			const s32 line = viewTop + ((w > 0) ? (s32)(((w - y) * (s64)viewport.height) / (2 * w)) : 0);
++			
++			lineMin = min(lineMin, line);
++			lineMax = max(lineMax, line);
++		}
++		
++		poly.miny = (float)lineMin;
++		poly.maxy = (float)lineMax;
+ 	}
+ 
+ 	//now we have to sort the opaque polys by y-value.
 --- a/mc.cpp
 +++ b/mc.cpp
 @@ -194,10 +194,15 @@
@@ -212,6 +282,154 @@
 +	if (fpMC != savFile) delete fpMC;
  	fpMC = NULL;
  }
+ 
+--- a/rasterize.cpp
++++ b/rasterize.cpp
+@@ -532,8 +532,8 @@
+ 		// The EQUAL depth test is used if the polygon requests it. Note that the NDS doesn't perform
+ 		// a true EQUAL test -- there is a set tolerance to it that makes it easier for pixels to
+ 		// pass the depth test.
+-		const u32 minDepth = (u32)max<s32>(0x00000000, (s32)dstAttributeDepth - DEPTH_EQUALS_TEST_TOLERANCE);
+-		const u32 maxDepth = min<u32>(0x00FFFFFF, dstAttributeDepth + DEPTH_EQUALS_TEST_TOLERANCE);
++		const u32 minDepth = (u32)max<s32>(0x00000000, (s32)dstAttributeDepth - this->_equalTolerance);
++		const u32 maxDepth = min<u32>(0x00FFFFFF, dstAttributeDepth + this->_equalTolerance);
+ 		
+ 		if (newDepth < minDepth || newDepth > maxDepth)
+ 		{
+@@ -616,7 +616,7 @@
+ 	
+ 	// handle alpha test
+ 	if ( shaderOutput.a == 0 ||
+-		(this->_softRender->currentRenderState->enableAlphaTest && shaderOutput.a < this->_softRender->currentRenderState->alphaTestRef) )
++		(this->_softRender->currentRenderState->enableAlphaTest && shaderOutput.a <= this->_softRender->currentRenderState->alphaTestRef) )
+ 	{
+ 		return;
+ 	}
+@@ -626,6 +626,7 @@
+ 	if (isOpaquePixel)
+ 	{
+ 		dstAttributeOpaquePolyID = polyAttr.PolygonID;
++		dstAttributeTranslucentPolyID = kUnsetTranslucentPolyID;
+ 		dstAttributeIsTranslucentPoly = isTranslucent;
+ 		dstAttributeIsFogged = polyAttr.Fog_Enable;
+ 		dstColor = shaderOutput;
+@@ -652,6 +653,28 @@
+ 	//depth writing
+ 	if (isOpaquePixel || polyAttr.TranslucentDepthWrite_Enable)
+ 		dstAttributeDepth = newDepth;
++}
++
++//DUO POCKET: the console snaps vertices to whole pixels. Two surfaces less than a pixel apart therefore get the same
++//outline, and their depths only differ by what their vertices differ. We keep fractional positions, so the same pair
++//differs by up to one pixel of slope: that is added to the margin of the "equal" test.
++template<bool RENDERER>
++void RasterizerUnit<RENDERER>::_SetEqualTolerance(const edge_fx_fl *pLeft, const edge_fx_fl *pRight, const float dzdx, const float dinvwdx, const size_t framebufferHeight)
++{
++	const float pixel = (float)framebufferHeight / (float)GPU_FRAMEBUFFER_NATIVE_HEIGHT;
++	const float edgeSlope = (float)pLeft->XStep + ((float)pLeft->Numerator / (float)pLeft->Denominator);
++	
++	if (gfx3d.renderState.wbuffer)
++	{
++		const float w = 1.0f / max(1e-9f, min(pLeft->invw.curr, pRight->invw.curr));
++		const float slope = (fabsf(dinvwdx) + fabsf(pLeft->invw.step - (dinvwdx * edgeSlope))) * w * w * 4096.0f * pixel;
++		this->_equalTolerance = DEPTH_EQUALS_TEST_TOLERANCE + (s32)min(slope, 4096.0f);
++	}
++	else
++	{
++		const float slope = (fabsf(dzdx) + fabsf(pLeft->z.step - (dzdx * edgeSlope))) * 16777216.0f * pixel;
++		this->_equalTolerance = DEPTH_EQUALS_TEST_TOLERANCE_Z + (s32)min(slope, 65536.0f);
++	}
+ }
+ 
+ //draws a single scanline
+@@ -809,8 +832,8 @@
+ 		// The EQUAL depth test is used if the polygon requests it. Note that the NDS doesn't perform
+ 		// a true EQUAL test -- there is a set tolerance to it that makes it easier for pixels to
+ 		// pass the depth test.
+-		const u32 minDepth = (u32)max<s32>(0x00000000, (s32)dstAttributeDepth - DEPTH_EQUALS_TEST_TOLERANCE);
+-		const u32 maxDepth = min<u32>(0x00FFFFFF, dstAttributeDepth + DEPTH_EQUALS_TEST_TOLERANCE);
++		const u32 minDepth = (u32)max<s32>(0x00000000, (s32)dstAttributeDepth - this->_equalTolerance);
++		const u32 maxDepth = min<u32>(0x00FFFFFF, dstAttributeDepth + this->_equalTolerance);
+ 		
+ 		if (newDepth < minDepth || newDepth > maxDepth)
+ 		{
+@@ -891,7 +914,7 @@
+ 	this->_shade<ISSHADOWPOLYGON>((PolygonMode)polyAttr.Mode, newDstColor32, shaderOutput, invu * w, invv * w);
+ 	
+ 	// handle alpha test
+-	if ( shaderOutput.a == 0 || (this->_softRender->currentRenderState->enableAlphaTest && shaderOutput.a < this->_softRender->currentRenderState->alphaTestRef) )
++	if ( shaderOutput.a == 0 || (this->_softRender->currentRenderState->enableAlphaTest && shaderOutput.a <= this->_softRender->currentRenderState->alphaTestRef) )
+ 	{
+ 		return;
+ 	}
+@@ -901,6 +924,7 @@
+ 	if (isOpaquePixel)
+ 	{
+ 		dstAttributeOpaquePolyID = polyAttr.PolygonID;
++		dstAttributeTranslucentPolyID = kUnsetTranslucentPolyID;
+ 		dstAttributeIsTranslucentPoly = isTranslucent;
+ 		dstAttributeIsFogged = polyAttr.Fog_Enable;
+ 		dstColor = shaderOutput;
+@@ -960,9 +984,29 @@
+ 							   (float)polyAttr.Alpha / 31.0f);
+ 	
+ 	//our dx values are taken from the steps up until the right edge
+-	const __m128 invWidth = _mm_set1_ps(1.0f / (float)width);
++	//DUO POCKET: the edges give their values at their exact, fractional x-position. Start from the first pixel column
++	//instead, so that coplanar surfaces get the same depth whatever their outline is.
++	float exactWidth = (float)width;
++	float leftPrestep = 0.0f;
++	if (pRight->X > XStart)
++	{
++		leftPrestep = 1.0f - ((float)(pLeft->ErrorTerm + 1) / (float)pLeft->Denominator);
++		exactWidth += leftPrestep - (1.0f - ((float)(pRight->ErrorTerm + 1) / (float)pRight->Denominator));
++	}
++	
++	const __m128 invWidth = _mm_set1_ps(1.0f / exactWidth);
+ 	const __m128 coord_dx = _mm_mul_ps(_mm_setr_ps(pRight->u.curr - pLeft->u.curr, pRight->v.curr - pLeft->v.curr, pRight->z.curr - pLeft->z.curr, pRight->invw.curr - pLeft->invw.curr), invWidth);
+ 	const __m128 color_dx = _mm_mul_ps(_mm_setr_ps(pRight->color[0].curr - pLeft->color[0].curr, pRight->color[1].curr - pLeft->color[1].curr, pRight->color[2].curr - pLeft->color[2].curr, 0.0f), invWidth);
++	
++	if (polyAttr.DepthEqualTest_Enable)
++	{
++		CACHE_ALIGN float slope_dx[4];
++		_mm_store_ps(slope_dx, coord_dx);
++		this->_SetEqualTolerance(pLeft, pRight, slope_dx[2], slope_dx[3], framebufferHeight);
++	}
++	
++	coord = _mm_add_ps(coord, _mm_mul_ps(coord_dx, _mm_set1_ps(leftPrestep)));
++	color = _mm_add_ps(color, _mm_mul_ps(color_dx, _mm_set1_ps(leftPrestep)));
+ 	
+ 	size_t adr = (pLeft->Y*framebufferWidth)+XStart;
+ 	
+--- a/rasterize.h
++++ b/rasterize.h
+@@ -109,6 +109,7 @@
+ 	const VERT *_verts[MAX_CLIPPED_VERTS];
+ 	size_t _polynum;
+ 	u8 _textureWrapMode;
++	s32 _equalTolerance; // DUO POCKET: margin of the "equal" depth test for the current span
+ 	
+ 	Render3DError _SetupTexture(const POLY &thePoly, size_t polyRenderIndex);
+ 	FORCEINLINE FragmentColor _sample(const float u, const float v);
+@@ -124,6 +125,7 @@
+ 	template<bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK> FORCEINLINE void _drawscanline_SSE2(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, edge_fx_fl *pLeft, edge_fx_fl *pRight);
+ #endif
+ 	
++	void _SetEqualTolerance(const edge_fx_fl *pLeft, const edge_fx_fl *pRight, const float dzdx, const float dinvwdx, const size_t framebufferHeight);
+ 	template<int TYPE> FORCEINLINE void _rot_verts();
+ 	template<bool ISFRONTFACING, int TYPE> void _sort_verts();
+ 	template<bool SLI, bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK> void _shape_engine(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, int type);
+--- a/render3D.h
++++ b/render3D.h
+@@ -25,7 +25,8 @@
+ #include "./filter/filter.h"
+ 
+ #define kUnsetTranslucentPolyID 255
+-#define DEPTH_EQUALS_TEST_TOLERANCE 255
++#define DEPTH_EQUALS_TEST_TOLERANCE 255			// W-buffering
++#define DEPTH_EQUALS_TEST_TOLERANCE_Z 512		// DUO POCKET: Z-buffering, one step of the console's 15-bit depth
+ 
+ class Render3D;
  
 --- a/slot1.cpp
 +++ b/slot1.cpp

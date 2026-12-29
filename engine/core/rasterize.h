@@ -109,6 +109,7 @@ protected:
 	const VERT *_verts[MAX_CLIPPED_VERTS];
 	size_t _polynum;
 	u8 _textureWrapMode;
+	s32 _equalTolerance; // DUO POCKET: margin of the "equal" depth test for the current span
 	
 	Render3DError _SetupTexture(const POLY &thePoly, size_t polyRenderIndex);
 	FORCEINLINE FragmentColor _sample(const float u, const float v);
@@ -124,6 +125,7 @@ protected:
 	template<bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK> FORCEINLINE void _drawscanline_SSE2(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, edge_fx_fl *pLeft, edge_fx_fl *pRight);
 #endif
 	
+	void _SetEqualTolerance(const edge_fx_fl *pLeft, const edge_fx_fl *pRight, const float dzdx, const float dinvwdx, const size_t framebufferHeight);
 	template<int TYPE> FORCEINLINE void _rot_verts();
 	template<bool ISFRONTFACING, int TYPE> void _sort_verts();
 	template<bool SLI, bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK> void _shape_engine(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, int type);
