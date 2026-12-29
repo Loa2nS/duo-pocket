@@ -1,76 +1,82 @@
-# Construit l'application Mac (Intel et Apple) et Windows, l'essaie, puis la met a disposition dans « Releases ».
+# Construit l'application Mac (Intel et Apple) et Windows, l'installe, l'essaie, puis la met a disposition dans « Releases ».
 # Se lance seul quand le dossier desktop/ change. Le numero de version est celui de desktop/package.json.
+# GitHub manque parfois de Mac : dans ce cas l'execution echoue au bout de 15 minutes. « Re-run failed jobs » la reprend.
 name: Application Mac et Windows
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths: ['desktop/**', '.github/workflows/app.yml']
-permissions:
-  contents: read
-concurrency:
-  group: app-${{ github.ref }}
-  cancel-in-progress: true
+permissions: { contents: read, actions: read }
+concurrency: { group: app, cancel-in-progress: true }
 jobs:
-  construire:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-26-intel, cible: mac }   # construit aussi la version Apple ; derniers Mac Intel de GitHub, prevus jusqu'en 2027
-          - { os: windows-latest, cible: win }
-    runs-on: ${{ matrix.os }}
+  # Ce qui a deja ete construit et essaye avec les memes fichiers n'est pas refait.
+  preparer:
+    runs-on: ubuntu-latest
+    outputs: { mac: '${{ steps.x.outputs.mac }}', win: '${{ steps.x.outputs.win }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - id: x
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          sources() { git rev-parse "$1:desktop/main.js" "$1:desktop/preload.js" "$1:desktop/package.json" "$1:desktop/package-lock.json" "$1:desktop/icones" "$1:docs" "$1:LICENSE" "$1:NOTICES.md"; }
+          for c in mac win; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$c&per_page=20" --jq '.artifacts[] | select(.expired | not) | "\(.workflow_run.id) \(.workflow_run.head_sha)"' > /tmp/essais
+            while read -r id sha; do
+              git fetch -q --depth=1 origin "$sha" 2>/dev/null || continue
+              if [ "$(sources "$sha" 2>/dev/null)" = "$(sources HEAD)" ]; then echo "$c=$id" >> "$GITHUB_OUTPUT"; echo "$c : repris de l'essai $id"; break; fi
+            done < /tmp/essais
+          done
+  mac:
+    needs: preparer
+    if: needs.preparer.outputs.mac == ''
+    runs-on: macos-26-intel   # construit aussi la version Apple
     timeout-minutes: 40
-    defaults:
-      run: { shell: bash, working-directory: desktop }
+    defaults: { run: { shell: bash, working-directory: desktop } }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: npm ci --no-audit --no-fund
-      - name: Construire
-        run: npm run ${{ matrix.cible }}
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
-      # On essaie les fichiers tels qu'ils seront telecharges, une fois installes.
-      - name: Essayer sur Mac
-        if: matrix.cible == 'mac'
+      - run: npm run mac
+      - name: Installer et essayer
         run: |
           for a in x64 arm64; do hdiutil attach -nobrowse -mountpoint "/tmp/$a" "sortie/Duo-Pocket-Mac-$a.dmg" >/dev/null; mkdir "/tmp/app-$a"; cp -R "/tmp/$a/Duo Pocket.app" "/tmp/app-$a/"; codesign --verify --deep --strict "/tmp/app-$a/Duo Pocket.app"; lipo -archs "/tmp/app-$a/Duo Pocket.app/Contents/MacOS/Duo Pocket"; done
           node test.js "/tmp/app-x64/Duo Pocket.app/Contents/MacOS/Duo Pocket"
-      - name: Essayer sur Windows
-        if: matrix.cible == 'win'
-        run: |
-          ./sortie/Duo-Pocket-Windows.exe //S; for i in $(seq 40); do X=$(find "$LOCALAPPDATA/Programs" -name 'Duo Pocket.exe' 2>/dev/null | head -1); [ -n "$X" ] && break; sleep 2; done; sleep 5; echo "installée : $X"
-          taskkill //F //IM 'Duo Pocket.exe' >/dev/null 2>&1 || true; node test.js "$X"
       - uses: actions/upload-artifact@v7
-        if: always()
-        with: { name: '${{ matrix.cible }}', path: 'desktop/sortie/*.*', if-no-files-found: error, retention-days: 7 }
-  # Sur une vraie puce Apple, a la demande seulement (« Run workflow ») : GitHub manque souvent de ces machines.
-  essai-apple:
-    needs: construire
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
-    timeout-minutes: 20
+        with: { name: mac, path: 'desktop/sortie/*.dmg', if-no-files-found: error, retention-days: 30 }
+  win:
+    needs: preparer
+    if: needs.preparer.outputs.win == ''
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash, working-directory: desktop } }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - uses: actions/download-artifact@v8
-        with: { name: mac, path: paquets }
-      - run: |
-          hdiutil attach -nobrowse -mountpoint /tmp/duo paquets/Duo-Pocket-Mac-arm64.dmg && cp -R "/tmp/duo/Duo Pocket.app" /tmp/ && cd desktop && npm ci --no-audit --no-fund --ignore-scripts && node test.js "/tmp/Duo Pocket.app/Contents/MacOS/Duo Pocket"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run win
+      - name: Installer et essayer
+        run: |
+          ./sortie/Duo-Pocket-Windows.exe //S; for i in $(seq 40); do X=$(find "$LOCALAPPDATA/Programs" -name 'Duo Pocket.exe' 2>/dev/null | head -1); [ -n "$X" ] && break; sleep 2; done; sleep 5; echo "installée : $X"
+          taskkill //F //IM 'Duo Pocket.exe' >/dev/null 2>&1 || true; node test.js "$X"
+      - uses: actions/upload-artifact@v7
+        with: { name: win, path: 'desktop/sortie/*.exe', if-no-files-found: error, retention-days: 30 }
   publier:
-    needs: construire
-    if: github.ref == 'refs/heads/main'
+    needs: [preparer, mac, win]
+    if: always() && github.ref == 'refs/heads/main' && needs.preparer.result == 'success' && (needs.mac.result == 'success' || needs.preparer.outputs.mac != '') && (needs.win.result == 'success' || needs.preparer.outputs.win != '')
     runs-on: ubuntu-latest
-    permissions: { contents: write }
-    env: { GH_TOKEN: '${{ github.token }}' }
+    permissions: { contents: write, actions: read }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { path: paquets, merge-multiple: true }
+        with: { name: mac, path: paquets, run-id: '${{ needs.preparer.outputs.mac || github.run_id }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: win, path: paquets, run-id: '${{ needs.preparer.outputs.win || github.run_id }}', github-token: '${{ github.token }}' }
       - name: Publier
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          v="v$(node -p "require('./desktop/package.json').version")"; cd paquets; ls -la; set -- *.dmg *.exe
+          v="v$(node -p "require('./desktop/package.json').version")"; cd paquets; set -- Duo-Pocket-Mac-x64.dmg Duo-Pocket-Mac-arm64.dmg Duo-Pocket-Windows.exe; ls -la "$@"
           gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Duo Pocket ${v#v}" --notes-file ../desktop/OUVRIR.md
           gh release upload "$v" "$@" --clobber

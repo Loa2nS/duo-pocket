@@ -101,7 +101,7 @@ Quelques tests utilisent `test/Blimp.nds` (Blimp Chicken, un jeu amateur), à aj
 
 Pour publier une nouvelle version : modifier `app/src/`, lancer `python3 app/build.py`, envoyer sur `main`. Les appareils proposent la mise à jour à l'ouverture suivante, l'application Mac ou Windows aussi : elle lit `docs/version.json`, télécharge la nouvelle page et vérifie chaque fichier avant de la proposer.
 
-L'application elle-même n'est à reconstruire que si `desktop/` change. GitHub s'en charge (`.github/workflows/app.yml`) : augmenter `version` dans `desktop/package.json`, envoyer sur `main`, et les fichiers Mac et Windows arrivent dans « Releases » après avoir été essayés.
+L'application elle-même n'est à reconstruire que si `desktop/` change. GitHub s'en charge (`.github/workflows/app.yml`), sans refaire ce qui est déjà construit et essayé : augmenter `version` dans `desktop/package.json`, envoyer sur `main`, et les fichiers Mac et Windows arrivent dans « Releases » après avoir été essayés.
 
 ```sh
 cd desktop && npm install
