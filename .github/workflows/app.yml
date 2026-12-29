@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, cible: mac }
+          - { os: macos-26-intel, cible: mac }   # construit aussi la version Apple ; derniers Mac Intel de GitHub, prevus jusqu'en 2027
           - { os: windows-latest, cible: win }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -31,18 +31,39 @@ jobs:
       - name: Construire
         run: npm run ${{ matrix.cible }}
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
-      - name: Essayer sur Mac Apple
+      - name: Essayer sur Mac
         if: matrix.cible == 'mac'
-        run: codesign --verify --deep --strict --verbose=2 "sortie/mac-arm64/Duo Pocket.app" && IMAGE=sortie/essai-mac.png node test.js "sortie/mac-arm64/Duo Pocket.app/Contents/MacOS/Duo Pocket"
-      - name: Essayer sur Mac Intel
-        if: matrix.cible == 'mac'
-        run: codesign --verify --deep --strict --verbose=2 "sortie/mac/Duo Pocket.app" && node test.js "sortie/mac/Duo Pocket.app/Contents/MacOS/Duo Pocket"
+        run: |
+          for a in mac mac-arm64; do codesign --verify --deep --strict --verbose=2 "sortie/$a/Duo Pocket.app"; codesign -dv "sortie/$a/Duo Pocket.app" 2>&1 | grep -i 'signature\|identifier'; lipo -archs "sortie/$a/Duo Pocket.app/Contents/MacOS/Duo Pocket"; done
+          IMAGE=sortie/essai-mac.png node test.js "sortie/mac/Duo Pocket.app/Contents/MacOS/Duo Pocket"
       - name: Essayer sur Windows
         if: matrix.cible == 'win'
         run: IMAGE=sortie/essai-windows.png node test.js "sortie/win-unpacked/Duo Pocket.exe"
+      - name: Apercu Mac   # provisoire, branche d'essai
+        if: github.ref == 'refs/heads/essai-app' && matrix.cible == 'mac'
+        run: |
+          "sortie/mac/Duo Pocket.app/Contents/MacOS/Duo Pocket" >/dev/null 2>&1 & sleep 25; screencapture -x /tmp/a.png || true; sips -Z 1200 -s format jpeg -s formatOptions 60 /tmp/a.png --out /tmp/a.jpg >/dev/null; echo IMAGE-DEBUT; base64 -i /tmp/a.jpg; echo IMAGE-FIN; kill %1
+      - name: Apercu Windows   # provisoire, branche d'essai
+        if: github.ref == 'refs/heads/essai-app' && matrix.cible == 'win'
+        run: |
+          "sortie/win-unpacked/Duo Pocket.exe" >/dev/null 2>&1 & sleep 25; powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\a.jpg",[System.Drawing.Imaging.ImageFormat]::Jpeg)'; echo IMAGE-DEBUT; base64 -w 200 a.jpg; echo IMAGE-FIN; rm a.jpg; taskkill //F //IM "Duo Pocket.exe" >/dev/null || true
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: '${{ matrix.cible }}', path: 'desktop/sortie/*.*', if-no-files-found: error, retention-days: 7 }
+  # Sur une vraie puce Apple. GitHub en manque parfois : cet essai n'empeche pas la publication.
+  essai-apple:
+    needs: construire
+    runs-on: macos-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: mac, path: paquets }
+      - run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/duo paquets/Duo-Pocket-Mac-arm64.dmg && cp -R "/tmp/duo/Duo Pocket.app" /tmp/ && cd desktop && npm ci --no-audit --no-fund --ignore-scripts && node test.js "/tmp/Duo Pocket.app/Contents/MacOS/Duo Pocket"
   publier:
     needs: construire
     if: github.ref == 'refs/heads/main'

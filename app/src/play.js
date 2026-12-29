@@ -21,8 +21,8 @@ const Sound = {
     this.drop(); if (!this.ctx || !await this.ready) return false;
     this.node = new AudioWorkletNode(this.ctx, 'duo-out', { numberOfInputs: 0, outputChannelCount: [2] }); this.gain = this.ctx.createGain(); this.gain.gain.value = S.sound ? 1 : 0;
     this.node.connect(this.gain).connect(this.ctx.destination);
-    const sab = this.shared(64 + 65536); if (sab) try { this.node.port.postMessage({ sab }); worker.postMessage({ t: 'port', sab }); return true; } catch { } // refus du navigateur : on passe par des messages
-    const c = new MessageChannel(); this.node.port.postMessage({ port: c.port2 }, [c.port2]); worker.postMessage({ t: 'port', port: c.port1 }, [c.port1]); return true;
+    const sab = this.shared(64 + 65536); if (sab) try { this.node.port.postMessage({ sab }); worker.postMessage({ t: 'port', sab }); this.mode = 'partage'; return true; } catch { } // refus du navigateur : on passe par des messages
+    this.mode = 'messages'; const c = new MessageChannel(); this.node.port.postMessage({ port: c.port2 }, [c.port2]); worker.postMessage({ t: 'port', port: c.port1 }, [c.port1]); return true;
   },
   // Memoire partagee, si la page est isolee (voir sw.js). Certains navigateurs ne la donnent que par WebAssembly.
   shared(n) { if (!self.crossOriginIsolated) return null; try { const p = Math.ceil(n / 65536); const b = self.SharedArrayBuffer ? new SharedArrayBuffer(n) : new WebAssembly.Memory({ initial: p, maximum: p, shared: true }).buffer; return b; } catch { return null; } },

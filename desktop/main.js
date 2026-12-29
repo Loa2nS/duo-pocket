@@ -55,6 +55,7 @@ async function servir(q) {
 const PERMIS = new Set(['fullscreen', 'hid', 'clipboard-sanitized-write', 'persistent-storage', 'screen-wake-lock', 'pointerLock', 'keyboardLock']);
 const ps5 = d => d.vendorId === 0x054c && (d.productId === 0x0ce6 || d.productId === 0x0df2);   // DualSense et DualSense Edge
 function autoriser(s) {
+  s.setSpellCheckerLanguages([]); s.setSpellCheckerEnabled(false);   // pas de dictionnaire a telecharger chez Google
   s.setPermissionCheckHandler((_, p) => PERMIS.has(p)); s.setPermissionRequestHandler((_, p, ok) => ok(PERMIS.has(p)));
   s.setDevicePermissionHandler(d => d.deviceType === 'hid' && ps5(d.device)); s.on('select-hid-device', (e, d, ok) => { e.preventDefault(); ok(d.deviceList.find(ps5)?.deviceId || ''); });
 }

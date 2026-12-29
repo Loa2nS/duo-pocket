@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Duo Pocket">
 <meta name="format-detection" content="telephone=no">
-<meta name="build" content="20ca47184d57">
+<meta name="build" content="ce51be9acc60">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -680,7 +680,7 @@ class DuoOut extends AudioWorkletProcessor {
 registerProcessor('duo-out', DuoOut);
 </script>
 <script>'use strict';
-const VERSION='2.0.0',ENGINE_ID='desmume-1',FOND={"large": "fond/soie-large-08c36413.mp4", "haut": "fond/soie-haut-009f3c25.mp4"};
+const VERSION='2.1.0',ENGINE_ID='desmume-1',FOND={"large": "fond/soie-large-08c36413.mp4", "haut": "fond/soie-haut-009f3c25.mp4"};
 // Base locale (IndexedDB), partagee par la page et les workers.
 const DB = (() => {
   const STORES = ['games', 'roms', 'saves', 'states', 'shots', 'covers', 'kv'];
@@ -862,8 +862,8 @@ const Sound = {
     this.drop(); if (!this.ctx || !await this.ready) return false;
     this.node = new AudioWorkletNode(this.ctx, 'duo-out', { numberOfInputs: 0, outputChannelCount: [2] }); this.gain = this.ctx.createGain(); this.gain.gain.value = S.sound ? 1 : 0;
     this.node.connect(this.gain).connect(this.ctx.destination);
-    const sab = this.shared(64 + 65536); if (sab) try { this.node.port.postMessage({ sab }); worker.postMessage({ t: 'port', sab }); return true; } catch { } // refus du navigateur : on passe par des messages
-    const c = new MessageChannel(); this.node.port.postMessage({ port: c.port2 }, [c.port2]); worker.postMessage({ t: 'port', port: c.port1 }, [c.port1]); return true;
+    const sab = this.shared(64 + 65536); if (sab) try { this.node.port.postMessage({ sab }); worker.postMessage({ t: 'port', sab }); this.mode = 'partage'; return true; } catch { } // refus du navigateur : on passe par des messages
+    this.mode = 'messages'; const c = new MessageChannel(); this.node.port.postMessage({ port: c.port2 }, [c.port2]); worker.postMessage({ t: 'port', port: c.port1 }, [c.port1]); return true;
   },
   // Memoire partagee, si la page est isolee (voir sw.js). Certains navigateurs ne la donnent que par WebAssembly.
   shared(n) { if (!self.crossOriginIsolated) return null; try { const p = Math.ceil(n / 65536); const b = self.SharedArrayBuffer ? new SharedArrayBuffer(n) : new WebAssembly.Memory({ initial: p, maximum: p, shared: true }).buffer; return b; } catch { return null; } },
