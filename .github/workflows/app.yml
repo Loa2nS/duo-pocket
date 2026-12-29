@@ -31,31 +31,26 @@ jobs:
       - name: Construire
         run: npm run ${{ matrix.cible }}
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      # On essaie les fichiers tels qu'ils seront telecharges, une fois installes.
       - name: Essayer sur Mac
         if: matrix.cible == 'mac'
         run: |
-          for a in mac mac-arm64; do codesign --verify --deep --strict --verbose=2 "sortie/$a/Duo Pocket.app"; codesign -dv "sortie/$a/Duo Pocket.app" 2>&1 | grep -i 'signature\|identifier'; lipo -archs "sortie/$a/Duo Pocket.app/Contents/MacOS/Duo Pocket"; done
-          IMAGE=sortie/essai-mac.png node test.js "sortie/mac/Duo Pocket.app/Contents/MacOS/Duo Pocket"
+          for a in x64 arm64; do hdiutil attach -nobrowse -mountpoint "/tmp/$a" "sortie/Duo-Pocket-Mac-$a.dmg" >/dev/null; mkdir "/tmp/app-$a"; cp -R "/tmp/$a/Duo Pocket.app" "/tmp/app-$a/"; codesign --verify --deep --strict "/tmp/app-$a/Duo Pocket.app"; lipo -archs "/tmp/app-$a/Duo Pocket.app/Contents/MacOS/Duo Pocket"; done
+          node test.js "/tmp/app-x64/Duo Pocket.app/Contents/MacOS/Duo Pocket"
       - name: Essayer sur Windows
         if: matrix.cible == 'win'
-        run: IMAGE=sortie/essai-windows.png node test.js "sortie/win-unpacked/Duo Pocket.exe"
-      - name: Apercu Mac   # provisoire, branche d'essai
-        if: github.ref == 'refs/heads/essai-app' && matrix.cible == 'mac'
         run: |
-          "sortie/mac/Duo Pocket.app/Contents/MacOS/Duo Pocket" >/dev/null 2>&1 & sleep 25; screencapture -x /tmp/a.png || true; sips -Z 1200 -s format jpeg -s formatOptions 60 /tmp/a.png --out /tmp/a.jpg >/dev/null; echo IMAGE-DEBUT; base64 -i /tmp/a.jpg; echo IMAGE-FIN; kill %1
-      - name: Apercu Windows   # provisoire, branche d'essai
-        if: github.ref == 'refs/heads/essai-app' && matrix.cible == 'win'
-        run: |
-          "sortie/win-unpacked/Duo Pocket.exe" >/dev/null 2>&1 & sleep 25; powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\a.jpg",[System.Drawing.Imaging.ImageFormat]::Jpeg)'; echo IMAGE-DEBUT; base64 -w 200 a.jpg; echo IMAGE-FIN; rm a.jpg; taskkill //F //IM "Duo Pocket.exe" >/dev/null || true
+          ./sortie/Duo-Pocket-Windows.exe //S; for i in $(seq 40); do X=$(find "$LOCALAPPDATA/Programs" -name 'Duo Pocket.exe' 2>/dev/null | head -1); [ -n "$X" ] && break; sleep 2; done; sleep 5; echo "installée : $X"
+          taskkill //F //IM 'Duo Pocket.exe' >/dev/null 2>&1 || true; node test.js "$X"
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: '${{ matrix.cible }}', path: 'desktop/sortie/*.*', if-no-files-found: error, retention-days: 7 }
-  # Sur une vraie puce Apple. GitHub en manque parfois : cet essai n'empeche pas la publication.
+  # Sur une vraie puce Apple, a la demande seulement (« Run workflow ») : GitHub manque souvent de ces machines.
   essai-apple:
     needs: construire
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 20
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
