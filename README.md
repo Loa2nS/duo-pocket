@@ -32,8 +32,8 @@ Bouton **+** ou « Importer », ou glisser-déposer sur ordinateur. Plusieurs fi
 
 Les sauvegardes, points de reprise, favoris, noms, jaquettes et statistiques circulent seuls par un dépôt **privé** de ton compte GitHub. Les jeux ne sont jamais envoyés.
 
-1. Dans l'app : Réglages, Synchronisation. Deux boutons ouvrent les pages GitHub déjà remplies : créer le dépôt, créer la clé.
-2. Colle la clé dans l'app. Elle reste sur l'appareil et n'ouvre que ce dépôt.
+1. Dans l'app : Réglages, Synchronisation. Deux boutons ouvrent les pages GitHub déjà remplies : créer le dépôt, créer le jeton (« personal access token »).
+2. Copie le texte qui commence par `github_pat_` et colle-le dans l'app. GitHub ne l'affiche qu'une fois. Il reste sur l'appareil et n'ouvre que ce dépôt.
 3. Sur les autres appareils : « Copier le code » sur le premier, puis colle ce code.
 
 | Moment | Ce qui se passe |

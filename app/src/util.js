@@ -2,7 +2,8 @@
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
-const isLocal = location.protocol === 'file:', coarse = () => matchMedia('(pointer: coarse)').matches;
+const bureau = window.duoBureau || null; // application Mac ou Windows (dossier desktop/)
+const isLocal = location.protocol === 'file:' || !!bureau, coarse = () => matchMedia('(pointer: coarse)').matches;
 const sleep = ms => new Promise(r => setTimeout(r, ms)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const plural = (n, a, b) => `${n.toLocaleString('fr-FR')} ${n > 1 ? b : a}`;
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);

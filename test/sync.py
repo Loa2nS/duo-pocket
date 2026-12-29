@@ -34,7 +34,7 @@ with sync_playwright() as p:
     imp(a,[ROOT+'test/DuoTest.nds',ROOT+'test/roms/03.nds',ROOT+'test/roms/05.nds']); imp(b,[ROOT+'test/DuoTest.nds',ROOT+'test/roms/07.nds'])
     link=lambda pg,r,k:pg.evaluate("Sync.link(%s,%s).then(()=>'ok',e=>e.message)"%(json.dumps(r),json.dumps(k)))
     print('— liaison'); R='Loa2nS/duo-pocket-sauvegardes'
-    T('cle mal formee refusee','forme' in link(a,R,'abc'),link(a,R,'abc')); T('mauvaise cle','refus' in link(a,R,'github_pat_WRONGWRONGWRONGWRONG'),link(a,R,'github_pat_WRONGWRONGWRONGWRONG'))
+    T('cle mal formee refusee','pas un jeton' in link(a,R,'abc'),link(a,R,'abc')); T('mauvaise cle','refus' in link(a,R,'github_pat_WRONGWRONGWRONGWRONG'),link(a,R,'github_pat_WRONGWRONGWRONGWRONG'))
     T('mauvais depot',True,link(a,'Loa2nS/nexistepas',gh.token)); gh.private=False; T('depot public refuse','public' in link(a,R,gh.token),link(a,R,gh.token)); gh.private=True
     gh.ro=True; x=link(a,R,gh.token); T('cle en lecture seule refusee','write' in x and not a.evaluate('Sync.on'),x); gh.ro=False
     x=link(a,'https://github.com/'+R+'/',gh.token); T('liaison du premier appareil (depot vide)',x=='ok',x); T('fichier de statistiques envoye',len(gh.files('main'))==1,list(gh.files('main')))
@@ -72,5 +72,5 @@ with sync_playwright() as p:
     print('— redemarrage'); T('aucune erreur',not a.log and not b.log,(a.log[:3],b.log[:3])); cb.close(); cb,b=dev('Mac',False); b.wait_for_timeout(1500); T('le Mac reste relie apres fermeture',b.evaluate('Sync.on') and b.evaluate('Sync.state')=='idle')
     n=len(gh.log); b.evaluate("Sync.pull()"); b.wait_for_timeout(600); T('rien a jour = 2 requetes 304',[l[3] for l in gh.log[n:] if l[0]=='Mac'][:2]==[304,304],[l[3] for l in gh.log[n:]]); b.evaluate("Settings.sync()"); b.wait_for_timeout(600); b.screenshot(path='/tmp/y3.png')
     a.evaluate("Sync.c.np=41"); start(a); leave(a); a.wait_for_timeout(1500); idle(a); T('historique des reprises aplati',not gh.commits[gh.refs['reprises']]['parents'] and a.evaluate('Sync.c.np')<5,a.evaluate('Sync.c.np'))
-    gh.token='github_pat_EXPIREEXPIREEXPIREEXPIRE'; b.evaluate("Sync.pull(true)"); b.wait_for_timeout(500); T('cle expiree signalee',b.evaluate('Sync.state+" "+Sync.err')=='err Clé refusée ou expirée',b.evaluate('Sync.err')); b.screenshot(path='/tmp/y4.png')
+    gh.token='github_pat_EXPIREEXPIREEXPIREEXPIRE'; b.evaluate("Sync.pull(true)"); b.wait_for_timeout(500); T('cle expiree signalee',b.evaluate('Sync.state+" "+Sync.err')=='err Jeton refusé ou expiré',b.evaluate('Sync.err')); b.screenshot(path='/tmp/y4.png')
     print(f'\n{ok} OK, {ko} echec(s), {len(gh.log)} requetes'); print(a.log[:4],b.log[:4]); ca.close(); cb.close()

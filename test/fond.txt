@@ -1,0 +1,21 @@
+# Fond anime : lecture, cadrage, couleurs, pauses, reglage, hors ligne
+import json
+R=[]
+def T(n,ok,x=''): R.append(ok); print('OK ' if ok else 'ECHEC',n,'' if ok else x)
+st=lambda: ev("({k:Wall.kind,p:$('#bg video').paused,a:$('#bg').classList.contains('anime'),t:$('#bg').classList.contains('teinte'),ct:$('#bg video').currentTime,f:Wall.fail})")
+w(2200); a=st(); T('la boucle demarre seule',a['a'] and not a['p'] and a['f']==0,a); T('version adaptee a l ecran',a['k']==('haut' if W in('phone','ios') else 'large'),a)
+w(400); b=st(); T('elle avance',b['ct']!=a['ct'],[a,b])
+g=ev("(()=>{const r=$('#bg video').getBoundingClientRect(),q=$('#bg .w').getBoundingClientRect();return [r.left<=q.left+.6,r.right>=q.right-.6,r.top<=q.top+.6,r.bottom>=q.bottom-.6]})()"); T('elle couvre tout le fond',all(g),g)
+ev("S.color='ocean';Theme.tint(Lib.sel())"); w(900); a=st(); T('couleur appliquee',a['t'] and a['a'] and not a['p'],a); shot('fond_'+W+'_ocean')
+px=ev("(()=>{const c=$('#bg canvas'),o=document.createElement('canvas');o.width=60;o.height=60;return new Promise(ok=>$('#bg video').requestVideoFrameCallback(()=>{Wall.paint(++Wall.turn);const x=o.getContext('2d');x.drawImage(c,0,0,60,60);const d=x.getImageData(0,0,60,60).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}ok([r/3600,g/3600,b/3600])}))})()"); T('teinte bleue sur l image',px[2]>px[0]*1.5 and px[2]>8,px)
+ev("S.color='argent';Theme.tint(Lib.sel())"); w(1500); a=st(); T('retour au blanc',not a['t'] and a['a'] and not a['p'],a)
+ev("void Game.start(Lib.games.get('starfall'))"); pg.wait_for_function("Game.on",timeout=60000); w(500); a=st(); T('en pause pendant une partie',a['p'],a); T('memoire liberee sur iPhone',a['k']=='' if W=='ios' else True,a)
+ev("Game.quit?Game.quit():Game.leave()"); pg.wait_for_function("!Game.on",timeout=30000); w(1800); a=st(); T('reprend apres la partie',not a['p'] and a['a'],a)
+ev("S.wave='maree';Theme.apply()"); w(700); a=st(); T('coupee avec une autre vague',a['k']=='' and not a['a'],a); shot('fond_'+W+'_maree')
+ev("S.wave='soie';Theme.apply()"); w(1800); a=st(); T('revient avec Soie',a['a'] and not a['p'],a)
+ev("Settings.look()"); w(500); shot('fond_'+W+'_reglage'); n=ev("[...document.querySelectorAll('.sheet [role=switch],.sheet input[type=checkbox]')].length"); T('interrupteur present',n>=1,n)
+ev("S.anim=false;Wall.sync()"); w(500); a=st(); T('interrupteur coupe la video',a['k']=='' and not a['a'],a)
+ev("S.anim=null;Wall.sync()"); w(1500); a=st(); T('interrupteur la remet',a['a'] and not a['p'],a); ev("Sheets.closeAll()"); w(400)
+k=ev("caches.open('duo-fond').then(c=>c.keys()).then(k=>k.map(x=>x.url.split('/').pop()))") if not URL.startswith('file') else ['x']; T('gardee sur l appareil',len(k)==1,k)
+pg.context.set_offline(True); ev("Wall.free()"); ev("Wall.sync()"); w(1500); a=st(); T('lue sans reseau',a['a'] and not a['p'],a); pg.context.set_offline(False)
+print('BILAN',W,sum(R),'/',len(R))

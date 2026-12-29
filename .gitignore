@@ -17,3 +17,5 @@ __pycache__/
 *.dsv
 !/art/Starfall.nds
 !/test/DuoTest.nds
+/desktop/node_modules/
+/desktop/sortie/

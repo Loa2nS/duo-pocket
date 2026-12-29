@@ -1,0 +1,52 @@
+{
+  "name": "duo-pocket",
+  "productName": "Duo Pocket",
+  "version": "2.1.0",
+  "description": "Tes jeux Nintendo DS, en application locale pour Mac et Windows",
+  "author": "Loa2nS",
+  "homepage": "https://github.com/Loa2nS/duo-pocket",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "mac": "electron-builder --mac --publish never",
+    "win": "electron-builder --win --publish never",
+    "test": "node test.js"
+  },
+  "devDependencies": {
+    "electron": "43.10.1",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "build": {
+    "appId": "io.github.loa2ns.duopocket",
+    "productName": "Duo Pocket",
+    "copyright": "Moteur DeSmuME, licence GPL 2 ou ultérieure",
+    "directories": { "output": "sortie" },
+    "files": ["main.js", "preload.js", "package.json"],
+    "extraResources": [
+      { "from": "../docs", "to": "web", "filter": ["index.html", "version.json", "fond/*.mp4"] },
+      { "from": "../LICENSE", "to": "licences/LICENSE.txt" },
+      { "from": "../NOTICES.md", "to": "licences/NOTICES.md" }
+    ],
+    "electronLanguages": ["fr", "en", "en-US"],
+    "mac": {
+      "category": "public.app-category.games",
+      "icon": "icones/icone.icns",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "artifactName": "Duo-Pocket-Mac-${arch}.${ext}",
+      "darkModeSupport": true
+    },
+    "dmg": { "title": "Duo Pocket", "sign": false, "writeUpdateInfo": false },
+    "win": {
+      "icon": "icones/icone.ico",
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Duo-Pocket-Windows.${ext}"
+    },
+    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false, "differentialPackage": false, "installerLanguages": ["fr_FR"], "language": "1036", "shortcutName": "Duo Pocket" }
+  }
+}

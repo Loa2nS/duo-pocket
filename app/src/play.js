@@ -1,5 +1,5 @@
 // Reglages enregistres sur l'appareil
-const DEF = { size: 100, screens: 'both', land: 'side', desk: 'stack', sound: true, silent: false, blow: false, fluid: true, quality: 'hd', fast: 2, lang: 2, nick: '', fps: false, pad: 'cursor', wave: 'soie', color: 'argent', sort: 'recent', dens: 2, tv: false, demo: true };
+const DEF = { size: 100, screens: 'both', land: 'side', desk: 'stack', sound: true, silent: false, blow: false, fluid: true, quality: 'hd', fast: 2, lang: 2, nick: '', fps: false, pad: 'cursor', wave: 'soie', anim: null, color: 'argent', sort: 'recent', dens: 2, tv: false, demo: true };
 let S = { ...DEF };
 const saveS = () => DB.put('kv', 'settings', S).catch(() => { });
 
@@ -21,8 +21,11 @@ const Sound = {
     this.drop(); if (!this.ctx || !await this.ready) return false;
     this.node = new AudioWorkletNode(this.ctx, 'duo-out', { numberOfInputs: 0, outputChannelCount: [2] }); this.gain = this.ctx.createGain(); this.gain.gain.value = S.sound ? 1 : 0;
     this.node.connect(this.gain).connect(this.ctx.destination);
+    const sab = this.shared(64 + 65536); if (sab) try { this.node.port.postMessage({ sab }); worker.postMessage({ t: 'port', sab }); return true; } catch { } // refus du navigateur : on passe par des messages
     const c = new MessageChannel(); this.node.port.postMessage({ port: c.port2 }, [c.port2]); worker.postMessage({ t: 'port', port: c.port1 }, [c.port1]); return true;
   },
+  // Memoire partagee, si la page est isolee (voir sw.js). Certains navigateurs ne la donnent que par WebAssembly.
+  shared(n) { if (!self.crossOriginIsolated) return null; try { const p = Math.ceil(n / 65536); const b = self.SharedArrayBuffer ? new SharedArrayBuffer(n) : new WebAssembly.Memory({ initial: p, maximum: p, shared: true }).buffer; return b; } catch { return null; } },
   set() { if (this.gain) this.gain.gain.setTargetAtTime(S.sound ? 1 : 0, this.ctx.currentTime, .015); },
   drop() { if (this.node) { this.node.disconnect(); this.gain.disconnect(); this.node = null; } },
 };
@@ -113,10 +116,10 @@ function layout() {
     zone('l', L, 10, 66 * k2, 40 * k2, { f: 14 * k2, m: 12 }); zone('r', W - Rr - 66 * k2, 10, 66 * k2, 40 * k2, { f: 14 * k2, m: 12 }); place('dpad', L, H - bot - P, P, P); abxy(W - Rr - C, H - bot - C, C, B, k2);
     const by = H - bot - 32, g = 8, ids = ['select', 'menu', ...(S.blow ? ['blow'] : []), 'fast', 'start'], bw = Math.min(68, (W - L - Rr - P - C - 24 - g * (ids.length - 1)) / ids.length); let x = W / 2 - (ids.length * bw + (ids.length - 1) * g) / 2; for (const id of ids) { zone(id, x, by, bw, 32, { f: id === 'fast' ? 14 : 10.5, m: 6 }); x += bw + g; }
   } else {
-    const m = document.body.classList.contains('tv') ? 0 : 0, ord = Game.swap ? [1, 0] : [0, 1], mode = W < H ? 'stack' : S.desk;
-    if (mode === 'side') { const w = Math.min((W - 8) / 2, (H - m) * 4 / 3), hh = w * .75; ord.forEach((i, j) => R.push({ i, x: (W - 2 * w - 8) / 2 + j * (w + 8), y: (H - hh) / 2, w, h: hh })); }
-    else if (mode === 'big') { let hh = H - m, w = hh * 4 / 3, w2 = W - w - 10; if (w2 < w * .3) { w2 = W * .23; w = W - w2 - 10; hh = w * .75; } w2 = Math.min(w2, w * .62); const tot = w + 10 + w2; R.push({ i: ord[0], x: (W - tot) / 2, y: (H - hh) / 2, w, h: hh }, { i: ord[1], x: (W - tot) / 2 + w + 10, y: (H - hh) / 2 + hh - w2 * .75, w: w2, h: w2 * .75 }); }
-    else { const w = Math.min(W, (H - m) / 1.5), hh = w * .75; ord.forEach((i, j) => R.push({ i, x: (W - w) / 2, y: (H - 2 * hh) / 2 + j * hh, w, h: hh })); }
+    const m = s.t, ord = Game.swap ? [1, 0] : [0, 1], mode = W < H ? 'stack' : S.desk;
+    if (mode === 'side') { const w = Math.min((W - 8) / 2, (H - m) * 4 / 3), hh = w * .75; ord.forEach((i, j) => R.push({ i, x: (W - 2 * w - 8) / 2 + j * (w + 8), y: m + (H - m - hh) / 2, w, h: hh })); }
+    else if (mode === 'big') { let hh = H - m, w = hh * 4 / 3, w2 = W - w - 10; if (w2 < w * .3) { w2 = W * .23; w = W - w2 - 10; hh = w * .75; } w2 = Math.min(w2, w * .62); const tot = w + 10 + w2; const y = m + (H - m - hh) / 2; R.push({ i: ord[0], x: (W - tot) / 2, y, w, h: hh }, { i: ord[1], x: (W - tot) / 2 + w + 10, y: y + hh - w2 * .75, w: w2, h: w2 * .75 }); }
+    else { const w = Math.min(W, (H - m) / 1.5), hh = w * .75; ord.forEach((i, j) => R.push({ i, x: (W - w) / 2, y: m + (H - m - 2 * hh) / 2 + j * hh, w, h: hh })); }
   }
   Screen.rects = R; Screen.draw(); moveCursor();
 }
@@ -158,7 +161,7 @@ const Game = {
   // mode : 'resume' (dernier point de reprise), 'cart' (depuis la cartouche) ou la cle d'un point de sauvegarde
   async start(g, mode = 'resume') {
     if (this.on || this.busy) return; this.busy = true; Sound.unlock(); Sheets.closeAll();
-    const load = $('#load'), st = $('#stage'); load.replaceChildren(h('img', { src: coverOf(g), alt: '' }), h('div', null, g.title), h('small', null, 'Chargement…')); load.hidden = false; load.style.opacity = 1; st.hidden = false; $('#lib').inert = true; document.body.classList.add('playing');
+    const load = $('#load'), st = $('#stage'); load.replaceChildren(h('img', { src: coverOf(g), alt: '' }), h('div', null, g.title), h('small', null, 'Chargement…')); load.hidden = false; load.style.opacity = 1; st.hidden = false; $('#lib').inert = true; document.body.classList.add('playing'); Wall.sync();
     const fail = async msg => { this.busy = false; this.end(); toast(msg, { ms: 6000 }); };
     try {
       if (Sync.on) { $('small', load).textContent = 'Recherche de ta dernière progression…'; await Promise.race([Sync.pull(), sleep(2600)]); $('small', load).textContent = 'Chargement…'; }
@@ -185,8 +188,9 @@ const Game = {
       case 'ready': ok(m); break; case 'error': { const e = new Error(m.msg || m.code); e.code = m.code; if (this.on) toast('Le moteur s’est arrêté : ' + m.code); ko(e); break; }
       case 'frame': Screen.put(m); break; case 'stats': this.stats = m; if (S.fps) $('#fps').textContent = `${m.fps.toFixed(0)} i/s · ${m.ms.toFixed(1)} ms · ×${m.scale}${m.under ? ' · son ' + m.under : ''}`; break;
       case 'scale': break; case 'saved': Lib.saved(this.g, m.at); break; case 'savefail': toast('Sauvegarde impossible : espace insuffisant sur l’appareil', { ms: 7000 }); break;
-      case 'shot': this.shots = this.shots || {}; this.lastShot = m; DB.put('shots', m.key, shotUrl(m)).catch(() => { }); break;
+      case 'shot': Pack.shot(m); break;
       case 'state': if (this.wait && this.wait.key === m.key) { this.wait.ok(m); this.wait = null; } Lib.stated(this.g, m); if (this.onshot) this.onshot(); break; case 'statefail': if (this.wait) { this.wait.ok(null); this.wait = null; } toast('Point de reprise non enregistré : ' + (/quota/i.test(m.msg) ? 'espace insuffisant' : 'réessaie')); break;
+      case 'pack': Pack.run(m); break;
       case 'loaded': toast(m.ok ? 'Point de sauvegarde chargé' : 'Point de sauvegarde illisible'); break; case 'closed': if (this.bye) this.bye(); break;
     }
   },
@@ -201,7 +205,7 @@ const Game = {
       if (!this.on) return; this.raf = requestAnimationFrame(f); if (prev) { const d = t - prev; if (d > 2 && d < 60) { acc.push(d); if (acc.length > 40) { acc.sort((a, b) => a - b); this.hz = 1000 / acc[20]; acc = []; } } } prev = t;
       Pads.poll(); if (Screen.fresh) Screen.draw(); if (this.paused) return;
       const p = In.pen; this.w.postMessage({ t: 'tick', k: In.held, tap: In.tap, p, pt: In.penTap, hz: this.hz }); In.tap = 0; In.penTap = 0;
-      if (t - saveAt > 60000) { saveAt = t; this.count(); this.t0 = performance.now(); this.state(this.g.id + '|auto'); }
+      if (t - saveAt > 60000) { saveAt = t; this.count(); this.t0 = performance.now(); this.w.postMessage({ t: 'state', key: this.g.id + '|auto', soft: 1 }); }
     }; this.raf = requestAnimationFrame(f);
   },
   state(key, extra) { return new Promise(ok => { this.wait = { key, ok }; this.w.postMessage({ t: 'state', key, extra }); setTimeout(() => ok(null), 9000); }); },
@@ -224,7 +228,17 @@ const Game = {
     if (!this.on || this.leaving) return; this.leaving = true; this.run(false); const load = $('#load'); load.replaceChildren(h('div', null, 'Sauvegarde…')); load.hidden = false; load.style.opacity = 1; const g = this.g;
     await Promise.race([new Promise(ok => { this.bye = ok; this.w.postMessage({ t: 'close', key: g.id + '|auto' }); }), sleep(9000)]); this.bye = null; this.end(); if (!quiet) toast('Partie sauvegardée'); if (Sync.on) Sync.pull().then(() => Sync.push());
   },
-  end() { this.on = false; this.hold = null; this.leaving = false; this.paused = true; cancelAnimationFrame(this.raf); if (this.w) { this.w.terminate(); this.w = null; } Sound.drop(); Wake.off(); Screen.last = null; this.onshot = null; $('#stage').hidden = true; $('#load').hidden = true; $('#lib').inert = false; document.body.classList.remove('playing'); In.clear(); if (history.state && history.state.jeu) history.back(); Lib.refresh(); },
+  end() { this.on = false; this.hold = null; this.leaving = false; this.paused = true; cancelAnimationFrame(this.raf); if (this.w) { this.w.terminate(); this.w = null; } Sound.drop(); Wake.off(); Screen.last = null; this.onshot = null; $('#stage').hidden = true; $('#load').hidden = true; $('#lib').inert = false; document.body.classList.remove('playing'); In.clear(); if (history.state && history.state.jeu) history.back(); Lib.refresh(); Wall.sync(); },
+};
+// Compression et vignettes des points de reprise, dans un fil a part : ni le moteur ni l'affichage n'attendent
+const Pack = {
+  w: null,
+  get() {
+    if (!this.w) { this.w = workerOf('pack'); this.w.onmessage = e => { const r = e.data; if (r.shot) { if (r.raw) DB.put('shots', r.key, shotUrl(r.raw)).then(() => Game.onshot?.(), () => { }); else Game.onshot?.(); return; } const g = Lib.get(r.key.split('|')[0]); if (r.ok && g) { Lib.stated(g, r); Game.onshot?.(); } }; }
+    return this.w;
+  },
+  run(m) { this.get().postMessage({ key: m.key, raw: m.raw, rec: m.rec }, [m.raw]); },
+  shot(m) { this.get().postMessage({ shot: 1, key: m.key, b: m.b, w: m.w, h: m.h }, [m.b]); },
 };
 const Wake = { l: null, async on() { try { this.l = await navigator.wakeLock?.request('screen'); } catch { } }, off() { try { this.l?.release(); } catch { } this.l = null; } };
 function fullscreen() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => toast('Le navigateur demande un clic ou une touche pour le plein écran')); }

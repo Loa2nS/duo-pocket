@@ -1,0 +1,60 @@
+# Construit l'application Mac (Intel et Apple) et Windows, l'essaie, puis la met a disposition dans « Releases ».
+# Se lance seul quand le dossier desktop/ change. Le numero de version est celui de desktop/package.json.
+name: Application Mac et Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, essai-app]
+    paths: ['desktop/**', '.github/workflows/app.yml']
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  construire:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, cible: mac }
+          - { os: windows-latest, cible: win }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run: { shell: bash, working-directory: desktop }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci --no-audit --no-fund
+      - name: Construire
+        run: npm run ${{ matrix.cible }}
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Essayer sur Mac Apple
+        if: matrix.cible == 'mac'
+        run: codesign --verify --deep --strict --verbose=2 "sortie/mac-arm64/Duo Pocket.app" && IMAGE=sortie/essai-mac.png node test.js "sortie/mac-arm64/Duo Pocket.app/Contents/MacOS/Duo Pocket"
+      - name: Essayer sur Mac Intel
+        if: matrix.cible == 'mac'
+        run: codesign --verify --deep --strict --verbose=2 "sortie/mac/Duo Pocket.app" && node test.js "sortie/mac/Duo Pocket.app/Contents/MacOS/Duo Pocket"
+      - name: Essayer sur Windows
+        if: matrix.cible == 'win'
+        run: IMAGE=sortie/essai-windows.png node test.js "sortie/win-unpacked/Duo Pocket.exe"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: '${{ matrix.cible }}', path: 'desktop/sortie/*.*', if-no-files-found: error, retention-days: 7 }
+  publier:
+    needs: construire
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: paquets, merge-multiple: true }
+      - name: Publier
+        run: |
+          v="v$(node -p "require('./desktop/package.json').version")"; cd paquets; ls -la; set -- *.dmg *.exe
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Duo Pocket ${v#v}" --notes-file ../desktop/OUVRIR.md
+          gh release upload "$v" "$@" --clobber

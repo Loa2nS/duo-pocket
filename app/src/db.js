@@ -9,7 +9,7 @@ const DB = (() => {
     r.onerror = () => { p = null; ko(r.error); };
   }));
   // Stockage interdit (apercu dans une autre app, page isolee) : on travaille en memoire, rien n'est garde.
-  const memory = () => { const M = {}, S = s => (M[s] ||= new Map()), keys = s => [...S(s).keys()].sort(); return { get: (s, k) => S(s).get(k), put: (s, k, v) => { S(s).set(k, v); return k; }, del: (s, k) => { S(s).delete(k); }, keys, all: s => [...S(s).values()], prefix: (s, q) => keys(s).filter(k => k.startsWith(q)) }; };
+  const memory = () => { const M = {}, S = s => (M[s] ||= new Map()), keys = s => [...S(s).keys()].sort(); return { get: (s, k) => S(s).get(k), put: (s, k, v) => { S(s).set(k, v); return k; }, del: (s, k) => { S(s).delete(k); }, putNewer: (s, k, v) => { S(s).set(k, v); }, keys, all: s => [...S(s).values()], prefix: (s, q) => keys(s).filter(k => k.startsWith(q)) }; };
   const ready = (async () => { for (let i = 0; i < 3; i++) { try { await open(); return; } catch { await new Promise(r => setTimeout(r, 150)); } } ram = memory(); })();
   const run = async (store, mode, fn, retry = true) => {
     try {
@@ -29,6 +29,8 @@ const DB = (() => {
     get: (s, k) => run(s, 'readonly', o => o.get(k)),
     put: (s, k, v) => run(s, 'readwrite', o => o.put(v, k)),
     del: (s, k) => run(s, 'readwrite', o => o.delete(k)),
+    // N'ecrase jamais une valeur plus recente (champ at)
+    putNewer: (s, k, v) => run(s, 'readwrite', o => { const q = o.get(k); q.onsuccess = () => { if (!(q.result && q.result.at > v.at)) o.put(v, k); }; return q; }),
     keys: s => run(s, 'readonly', o => o.getAllKeys()),
     all: s => run(s, 'readonly', o => o.getAll()),
     // Cles commencant par un prefixe

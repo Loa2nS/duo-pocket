@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------- Synchronisation par un depot GitHub prive
 // Un fichier par sauvegarde, un fichier de statistiques par appareil : deux appareils n'ecrivent jamais la meme ligne.
-const REP = 'duo-pocket-sauvegardes', defOwner = () => (location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '');
+const REP = 'duo-pocket-sauvegardes', defOwner = () => bureau?.compte || (location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '');
 const packf = (head, b) => { const j = new TextEncoder().encode(JSON.stringify(head) + '\n'), o = new Uint8Array(j.length + b.length); o.set(j); o.set(b, j.length); return o; };
 const unpackf = b => { const i = b.indexOf(10); return [JSON.parse(new TextDecoder().decode(b.subarray(0, i))), b.slice(i + 1)]; };
 class ApiErr extends Error { constructor(s, m) { super(m || 'HTTP ' + s); this.status = s; } }
@@ -17,12 +17,12 @@ const Sync = {
     if (r.status === 304) return null; if (!r.ok) { const e = new ApiErr(r.status, (await r.json().catch(() => ({}))).message); throw e; }
     if (o.raw) return new Uint8Array(await r.arrayBuffer()); const j = r.status === 204 ? {} : await r.json(); if (o.tag) o.tag(r.headers.get('ETag')); return j;
   },
-  say(e) { return e.status === 401 ? 'Clé refusée ou expirée' : e.status === 403 ? (/not accessible/i.test(e.message) ? 'La clé doit avoir « Contents : Read and write »' : 'Accès refusé par GitHub') : e.status === 404 ? 'Dépôt introuvable avec cette clé' : e.status === 0 ? 'Hors ligne' : 'GitHub ne répond pas (' + e.status + ')'; },
+  say(e) { return e.status === 401 ? 'Jeton refusé ou expiré' : e.status === 403 ? (/not accessible/i.test(e.message) ? 'Le jeton doit avoir « Contents : Read and write »' : 'Accès refusé par GitHub') : e.status === 404 ? 'Dépôt introuvable avec ce jeton' : e.status === 0 ? 'Hors ligne' : 'GitHub ne répond pas (' + e.status + ')'; },
   // --- liaison
   async link(repo, key) {
-    key = key.trim(); if (key.startsWith('DUO1-')) { try { const j = JSON.parse(new TextDecoder().decode(unb64(key.slice(5)))); repo = j.r; key = j.t; } catch { throw new Error('Code de liaison illisible'); } } repo = repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, ''); if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Indique le dépôt sous la forme compte/dépôt'); if (!/^(github_pat_|gh[pousr]_)\w{20,}/.test(key)) throw new Error('Cette clé n’a pas la forme attendue (github_pat_…)');
-    const old = this.c; this.c = { repo, token: key, tree: {}, etag: {}, devs: {}, branch: 'main' }; let info; try { info = await this.api('/repos/' + repo); } catch (e) { this.c = old; throw new Error(this.say(e)); }
-    if (!info.private) { this.c = old; throw new Error('Ce dépôt est public. Choisis un dépôt privé pour tes sauvegardes.'); } if (info.permissions && info.permissions.push === false) { this.c = old; throw new Error('Cette clé ne permet pas d’écrire. Active « Contents : Read and write ».'); }
+    key = key.trim(); if (key.startsWith('DUO1-')) { try { const j = JSON.parse(new TextDecoder().decode(unb64(key.slice(5)))); repo = j.r; key = j.t; } catch { throw new Error('Code de liaison illisible'); } } repo = repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, ''); if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Indique le dépôt sous la forme compte/dépôt'); if (!/^(github_pat_|gh[pousr]_)\w{20,}/.test(key)) throw new Error('Ce n’est pas un jeton GitHub. Copie le texte qui commence par github_pat_, affiché juste après « Generate token ».');
+    const old = this.c; this.c = { repo, token: key, tree: {}, etag: {}, devs: {}, branch: 'main' }; let info; try { info = await this.api('/repos/' + repo); } catch (e) { this.c = old; throw new Error(e.status === 404 ? 'Ce jeton n’ouvre pas ' + repo + '. Vérifie le nom du dépôt, puis « Repository access » du jeton dans GitHub.' : this.say(e)); }
+    if (!info.private) { this.c = old; throw new Error('Ce dépôt est public. Choisis un dépôt privé pour tes sauvegardes.'); } if (info.permissions && info.permissions.push === false) { this.c = old; throw new Error('Ce jeton ne permet pas d’écrire. Dans GitHub, mets « Contents » sur « Read and write ».'); }
     this.c.branch = info.default_branch || 'main'; this.on = true; await this.store(); for (const g of Lib.games.values()) { if (g.demo) continue; if (g.saveAt) this.dirty.add('save:' + g.id); if (g.coverAt) this.dirty.add('cover:' + g.id); if (g.stateAt) this.dirty.add('state:' + g.id); } this.dirty.add('meta'); await this.pull(true); await this.push(); if (this.state === 'err') { const m = this.err; await this.unlink(); throw new Error(m); }
   },
   async unlink() { this.on = false; this.c = null; this.dirty.clear(); await DB.del('kv', 'sync'); await DB.del('kv', 'dirty'); this.set('off'); },
