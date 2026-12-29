@@ -1,12 +1,12 @@
 // ---------------------------------------------------------------- Appareil
-const Dev = { id: '', name: '', async init() { const d = await DB.get('kv', 'device'); if (d) { this.id = d.id; this.name = d.name; return; } this.id = Math.random().toString(36).slice(2, 10); this.name = /iPhone/.test(ua) ? 'iPhone' : isIOS ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'PC Windows' : 'Ordinateur'; await this.save(); }, save() { return DB.put('kv', 'device', { id: this.id, name: this.name }); } };
+const Dev = { id: '', name: '', async init() { const d = await DB.get('kv', 'device'); if (d) { this.id = d.id; this.name = d.name; return; } this.id = Math.random().toString(36).slice(2, 10); this.name = (bureau ? 'App ' : '') + (/iPhone/.test(ua) ? 'iPhone' : isIOS ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'PC Windows' : 'Ordinateur'); await this.save(); }, save() { return DB.put('kv', 'device', { id: this.id, name: this.name }); } };
 // ---------------------------------------------------------------- Jaquettes
 const Covers = { url: new Map(), wave: null };
 const coverOf = g => Covers.url.get(g.id) || (g.demo ? assetUrl('starcov', 'image/webp') : tileArt(g));
 function tileArt(g) { // Vague teintee + icone du jeu agrandie en pixels nets
   const key = 'gen:' + g.id; if (Covers.url.has(key)) return Covers.url.get(key); const c = document.createElement('canvas'); c.width = c.height = 320; const x = c.getContext('2d'), [r, gg, b] = g.color || [110, 120, 130];
   const mix = (k, a) => `rgb(${Math.round(12 + (r - 12) * k)},${Math.round(13 + (gg - 13) * k)},${Math.round(15 + (b - 15) * k)}${a != null ? ',' + a : ''})`; const q = x.createLinearGradient(0, 0, 320, 320); q.addColorStop(0, mix(.34)); q.addColorStop(1, mix(.06)); x.fillStyle = q; x.fillRect(0, 0, 320, 320);
-  if (Covers.wave) { x.globalCompositeOperation = 'screen'; x.globalAlpha = .55; const w = Covers.wave, s = 320 / w.height * 1.15; x.drawImage(w, 320 - w.width * s * .93, -20, w.width * s, w.height * s); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; }
+  if (Covers.wave) { x.globalCompositeOperation = 'screen'; x.globalAlpha = .55; const w = Covers.wave, [k, f, y] = w.width / w.height > 2 ? [1.15, .93, 20] : [1.36, .967, 41], s = 320 / w.height * k; x.drawImage(w, 320 - w.width * s * f, -y, w.width * s, w.height * s); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; }
   if (g.px) { const t = document.createElement('canvas'); t.width = t.height = 32; t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(g.px), 32, 32), 0, 0); x.imageSmoothingEnabled = false; x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 22; x.shadowOffsetY = 8; x.drawImage(t, 80, 80, 160, 160); x.shadowColor = 'transparent'; }
   else { x.fillStyle = '#fff'; x.font = '700 110px "Space Grotesk",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(g.title.slice(0, 1).toUpperCase(), 160, 168); }
   const u = c.toDataURL('image/webp', .86); Covers.url.set(key, u); return u;
@@ -25,7 +25,7 @@ const Lib = {
   get: id => Lib.games.get(id), sel() { return this.games.get(this.id) || null; },
   async init() {
     this.daily = await DB.get('kv', 'daily') || {}; for (const g of await DB.all('games')) this.games.set(g.id, g);
-    if (S.demo && !this.games.has('starfall')) this.games.set('starfall', { id: 'starfall', title: 'Starfall', code: '', maker: 'Luis Montes', demo: true, here: true, added: 1, st: {}, color: [190, 90, 150] });
+    if (S.demo && !this.games.has('starfall')) this.games.set('starfall', { id: 'starfall', title: 'Starfall', code: '', maker: 'Luis Montes', demo: true, here: true, added: 1, st: {}, color: [224, 138, 62] });
     for (const k of await DB.keys('covers')) { const b = await DB.get('covers', k); if (b) Covers.url.set(k, URL.createObjectURL(b)); }
     this.id = await DB.get('kv', 'sel') || null; if (!this.sel() || !this.sel().here) this.id = this.list('all', 'recent')[0]?.id || null;
   },
@@ -41,7 +41,7 @@ const Lib = {
   refresh() { this.bar(); this.grid(); this.hero(); this.away(); this.hints(); this.icons(); },
   icons() {
     const n = $('.top nav'); if (!n) return; const st = Sync.on ? (Sync.state === 'work' ? 'work' : Sync.state === 'err' ? 'warn' : 'ok') : '', inst = standalone || isLocal;
-    n.replaceChildren(...[!inst || !Pwa.ready ? h('button.' + (inst && !Pwa.ready ? 'x' : 'y'), { 'aria-label': 'Installer l’application', onclick: () => Settings.install() }, ic('phoneadd', 24)) : h('button', { 'aria-label': 'Application installée, prête hors ligne', onclick: () => Settings.install() }, ic('phone', 24)), h('button' + (st ? '.' + st : ''), { 'aria-label': 'Synchronisation', onclick: () => Settings.sync() }, ic('sync', 24)), h('button.lb.desk.keep', { onclick: () => this.tv() }, ic('tv', 21), document.body.classList.contains('tv') ? 'Quitter le mode TV' : 'Mode TV'), h('button.lb.desk', { onclick: () => this.import() }, ic('plus', 21), 'Importer'), h('button' + (Pads.id ? '.ok' : ''), { 'aria-label': 'Manette', onclick: () => Settings.pads() }, ic('pad', 26)), h('button.keep', { 'aria-label': 'Réglages', onclick: () => Settings.open() }, ic('gear', 25))].flat());
+    n.replaceChildren(...[bureau ? null : !inst || !Pwa.ready ? h('button.' + (inst && !Pwa.ready ? 'x' : 'y'), { 'aria-label': 'Installer l’application', onclick: () => Settings.install() }, ic('phoneadd', 24)) : h('button', { 'aria-label': 'Application installée, prête hors ligne', onclick: () => Settings.install() }, ic('phone', 24)), h('button' + (st ? '.' + st : ''), { 'aria-label': 'Synchronisation', onclick: () => Settings.sync() }, ic('sync', 24)), h('button.lb.desk.keep', { onclick: () => this.tv() }, ic('tv', 21), document.body.classList.contains('tv') ? 'Quitter le mode TV' : 'Mode TV'), h('button.lb.desk', { onclick: () => this.import() }, ic('plus', 21), 'Importer'), h('button' + (Pads.id ? '.ok' : ''), { 'aria-label': 'Manette', onclick: () => Settings.pads() }, ic('pad', 26)), h('button.keep', { 'aria-label': 'Réglages', onclick: () => Settings.open() }, ic('gear', 25))].filter(Boolean));
   },
   bar() {
     const b = $('.bar'); if (!b.dataset.ok) {
@@ -62,7 +62,7 @@ const Lib = {
   },
   setTab(k) { this.tab = k; this.bar(); this.grid(); if (Nav.pad) { const t = $('.tile'); if (t) Nav.focus(t); } },
   tabStep(d) { const i = TABS.findIndex(t => t[0] === this.tab); this.setTab(TABS[(i + d + TABS.length) % TABS.length][0]); },
-  line(g) { const t = lastOf(g); if (!t) return h('span.d.new', null, 'Jamais lancé'); return h('span.d', null, g.saveAt || g.stateAt ? h('i.dot', { title: 'Sauvegarde présente' }) : null, h('span', null, `${when(t, true)} · ${dur(tot(g, 's')).replace(/^(\d\d+ h) \d\d$/, '$1')}`)); },
+  line(g) { const t = lastOf(g); if (!t) return h('span.d.new', null, 'Jamais lancé'); return h('span.d', null, g.saveAt || g.stateAt ? h('i.dot', { title: g.saveAt ? 'Sauvegarde présente' : 'Point de reprise présent' }) : null, h('span', null, `${when(t, true)} · ${dur(tot(g, 's')).replace(/^(\d\d+ h) \d\d$/, '$1')}`)); },
   grid() {
     const l = this.list(), box = $('#grid'), out = [], old = document.activeElement?.dataset?.id;
     for (const g of l) {
@@ -170,6 +170,65 @@ async function backup(id, c) { c ||= await DB.get('saves', id); if (!c || !c.byt
 const WAVES = [['soie', 'Soie'], ['maree', 'Marée'], ['voile', 'Voile'], ['echo', 'Écho']];
 const COLORS = [['argent', 'Argent', '#ffffff', '#a6f1d4'], ['menthe', 'Menthe', '#6fe0b8', '#a6f1d4'], ['ocean', 'Océan', '#5aa9ff', '#a9d2ff'], ['violet', 'Violet', '#a67dff', '#d3bfff'], ['rubis', 'Rubis', '#ff5f78', '#ffb4c0'], ['braise', 'Braise', '#ff8648', '#ffc3a3'], ['or', 'Or', '#f0bd47', '#f8dd96'], ['jeu', 'Couleur du jeu', '', '#a6f1d4']];
 const Theme = {
-  async apply() { const u = assetUrl('wave-' + S.wave, 'image/webp'); document.documentElement.style.setProperty('--wave', `url(${u})`); const i = new Image(); i.src = u; try { await i.decode(); } catch { } Covers.wave = i.naturalWidth ? i : null; for (const k of [...Covers.url.keys()]) if (k.startsWith('gen:')) Covers.url.delete(k); Lib.tiles.clear(); this.tint(Lib.sel()); },
-  tint(g) { const c = COLORS.find(c => c[0] === S.color) || COLORS[0], r = document.documentElement.style; let t = c[2], a = c[3]; if (S.color === 'jeu') { const p = g && g.color || [200, 205, 210], m = Math.max(...p, 1), k = 255 / m; t = `rgb(${p.map(v => Math.round(v * k * .9 + 25)).map(v => Math.min(255, v)).join()})`; a = `rgb(${p.map(v => Math.round(v * k * .55 + 115)).map(v => Math.min(255, v)).join()})`; } r.setProperty('--tint', t); r.setProperty('--acc', a); },
+  async apply() { const u = assetUrl('wave-' + S.wave, 'image/webp'); document.documentElement.style.setProperty('--wave', `url(${u})`); const i = new Image(); i.src = u; try { await i.decode(); } catch { } Covers.wave = i.naturalWidth ? i : null; for (const k of [...Covers.url.keys()]) if (k.startsWith('gen:')) Covers.url.delete(k); Lib.tiles.clear(); this.tint(Lib.sel()); Wall.sync(); },
+  tint(g) { const c = COLORS.find(c => c[0] === S.color) || COLORS[0], r = document.documentElement.style; let t = c[2], a = c[3]; if (S.color === 'jeu') { const p = g && g.color || [200, 205, 210], m = Math.max(...p, 1), k = 255 / m; t = `rgb(${p.map(v => Math.round(v * k * .9 + 25)).map(v => Math.min(255, v)).join()})`; a = `rgb(${p.map(v => Math.round(v * k * .55 + 115)).map(v => Math.min(255, v)).join()})`; } r.setProperty('--tint', t); r.setProperty('--acc', a); Wall.hue(t); },
+};
+// ---------------------------------------------------------------- Fond anime
+// La boucle « Soie » couvre l'image fixe, qui reste prete dessous : premiere image, et secours si la video est refusee (economie d'energie sur iPhone).
+// Deux fichiers : l'image entiere (ordinateur, TV) et une version recadree pour un telephone tenu droit.
+const FULL = [3840, 2160], CUT = { large: [0, 3840], haut: [1400, 2000] }; // image d'origine, puis debut et largeur de la partie couverte
+const Wall = {
+  kind: '', plain: true, hueTo: [1, 1, 1], hueNow: [1, 1, 1], top: true, gl: null, turn: 0, wait: false, again: false, fail: 0,
+  get cl() { return $('#bg').classList; }, get v() { return $('#bg video'); },
+  // Choix de l'utilisateur, sinon le reglage « Reduire les animations » de l'appareil
+  wanted() { return S.wave === 'soie' && (S.anim ?? !matchMedia('(prefers-reduced-motion: reduce)').matches) && (this.plain || this.init()); },
+  idle() { return !Game.on && !Game.busy && !document.hidden && this.top; },
+  // Meme cadrage que l'image fixe : on lit sa position dans la feuille de style
+  geo() { const b = $('#bg .w'), W = b.clientWidth, H = b.clientHeight, c = getComputedStyle(b), s = Math.max(W / FULL[0], H / FULL[1]); return { W, H, s, x: (parseFloat(c.backgroundPositionX) / 100 || 0) * (W - FULL[0] * s), y: (parseFloat(c.backgroundPositionY) / 100 || 0) * (H - FULL[1] * s) }; },
+  pick(g) { const [a, w] = CUT.haut, has = k => FOND[k] || document.getElementById('a-fond-' + k); if (has('haut') && g.x + a * g.s <= .5 && g.x + (a + w) * g.s >= g.W - .5) return 'haut'; return coarse() && g.H < 340 ? '' : has('large') ? 'large' : ''; },
+  // Le fichier est telecharge une seule fois, puis garde sur l'appareil : il marche aussi hors ligne. Lu depuis la memoire, et par son adresse si le navigateur n'y arrive pas.
+  async file(kind) {
+    if (document.getElementById('a-fond-' + kind)) return new Blob([asset('fond-' + kind)], { type: 'video/mp4' });
+    const u = FOND[kind]; let c = null; if (!isLocal) try { c = await caches.open('duo-fond'); const hit = await c.match(u); if (hit) return hit.blob(); } catch { } if (S.anim !== true && navigator.connection?.saveData) return null;
+    const r = await fetch(u).catch(() => null); if (!r || !r.ok) return null; const b = await r.blob();
+    if (c) try { await c.put(u, new Response(b, { headers: { 'Content-Type': 'video/mp4' } })); for (const k of await c.keys()) if (!Object.values(FOND).some(f => k.url.endsWith(f))) await c.delete(k); } catch { } return b;
+  },
+  stop(off) { this.turn++; if (!this.v.paused) this.v.pause(); if (off) this.cl.remove('anime'); },
+  // Libere le decodeur video : pendant une partie sur iPhone, toute la puissance va au jeu.
+  free() { this.stop(true); if (this.kind) { this.kind = ''; const v = this.v, u = v.src; v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u); } },
+  async sync() {
+    if (this.wait) { this.again = true; return; }
+    if (!this.wanted()) return this.free(); if (!this.idle()) return isIOS && (Game.on || Game.busy) ? this.free() : this.stop(); if (this.fail > 2) return;
+    const kind = this.pick(this.geo()), v = this.v; if (!kind) return this.free(); this.wait = true;
+    try {
+      if (kind !== this.kind) { const b = await this.file(kind); if (!b) return; const u = v.src; this.kind = kind; v.muted = true; v.src = this.fail === 1 && FOND[kind] ? FOND[kind] : URL.createObjectURL(b); if (u) URL.revokeObjectURL(u); }
+      this.place(); if (!this.idle() || !this.wanted()) { this.again = true; return; }
+      await Promise.race([v.play(), new Promise((_, no) => setTimeout(() => no(new Error('delai')), 6000))]); if (v.requestVideoFrameCallback) await new Promise(ok => { v.requestVideoFrameCallback(ok); setTimeout(ok, 1500); });
+      if (v.paused) return; this.cl.toggle('teinte', !this.plain); this.hueNow = [...this.hueTo]; this.paint(++this.turn); this.cl.add('anime'); this.fail = 0;
+    } catch (e) { this.why = e.name + ' : ' + e.message; this.cl.remove('anime'); if (e.name !== 'NotAllowedError' && e.name !== 'AbortError' && this.idle()) { this.fail++; this.kind = ''; v.removeAttribute('src'); v.load(); this.again = this.fail < 3; } } finally { this.wait = false; if (this.again) { this.again = false; this.sync(); } }
+  },
+  place() { if (!this.kind) return; const g = this.g = this.geo(), [a, w] = CUT[this.kind]; Object.assign(this.v.style, { left: g.x + a * g.s + 'px', top: g.y + 'px', width: w * g.s + 'px', height: FULL[1] * g.s + 'px' }); },
+  hue(css) {
+    const m = css[0] === '#' ? [1, 3, 5].map(i => parseInt(css.slice(i, i + 2), 16)) : css.match(/\d+/g).slice(0, 3).map(Number), was = this.plain, live = this.cl.contains('anime') && !this.v.paused; this.hueTo = m.map(x => x / 255); this.plain = this.hueTo.every(x => x > .99);
+    if (!this.plain && live && this.init() && !this.cl.contains('teinte')) { this.hueNow = [1, 1, 1]; this.paint(++this.turn); this.cl.add('teinte'); } if (was !== this.plain && !live) this.sync();
+  },
+  // Couleur appliquee par la carte graphique : les melanges CSS par-dessus une video ne sont pas fiables dans Safari.
+  init() {
+    if (this.gl) return true; const c = $('#bg canvas'), gl = c.getContext('webgl', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' }); if (!gl || gl.isContextLost()) return false;
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, 'attribute vec2 a;uniform vec4 r;varying vec2 u;void main(){u=r.xy+a*r.zw;gl_Position=vec4(a.x*2.-1.,1.-a.y*2.,0.,1.);}')); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, 'precision mediump float;uniform sampler2D t;uniform vec3 c;varying vec2 u;void main(){gl_FragColor=vec4(texture2D(t,u).rgb*c,1.);}'));
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return false; gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); const a = gl.getAttribLocation(p, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    if (!this.ears) { this.ears = true; c.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gl = null; if (!this.plain) this.stop(true); }); c.addEventListener('webglcontextrestored', () => this.sync()); } this.gl = gl; this.ur = gl.getUniformLocation(p, 'r'); this.uc = gl.getUniformLocation(p, 'c'); return true;
+  },
+  paint(turn) {
+    const v = this.v, gl = this.gl, g = this.g; if (turn !== this.turn || !gl || !g || v.paused || !this.kind) return;
+    if (this.plain && this.hueNow.every(x => x > .985)) return this.cl.remove('teinte');
+    if (v.readyState >= 2 && v.videoWidth) {
+      const c = gl.canvas, d = Math.min(devicePixelRatio || 1, 2), W = Math.round(g.W * d), H = Math.round(g.H * d), [a, w] = CUT[this.kind]; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; gl.viewport(0, 0, W, H); }
+      const n = performance.now(), k = 1 - Math.exp(-(n - (this.at || n)) / 170); this.at = n; this.hueNow = this.hueNow.map((x, i) => x + (this.hueTo[i] - x) * k); gl.uniform3fv(this.uc, this.hueNow); gl.uniform4f(this.ur, -(g.x + a * g.s) / (w * g.s), -g.y / (FULL[1] * g.s), g.W / (w * g.s), g.H / (FULL[1] * g.s));
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    const next = () => this.paint(turn); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(next) : setTimeout(next, 33);
+  },
 };

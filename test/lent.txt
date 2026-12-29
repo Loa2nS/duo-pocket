@@ -1,0 +1,13 @@
+# Machine trop lente : le moteur est ralenti a COUT ms par image. Les ordres ne doivent pas s'empiler.
+import os
+COUT=int(os.environ.get('COUT','26'))
+pg.evaluate("""(cout)=>{const s=document.getElementById('w-engine'),t=s.textContent;let n=t;const f=(a,b)=>{if(!n.includes(a))throw new Error('repere absent : '+a);n=n.replace(a,b)};
+f('const n = M._dp_frame(draw ? 1 : 0, k,','const zz=now()+(draw?'+cout+':'+Math.round(cout*.55)+');const n = M._dp_frame(draw ? 1 : 0, k,');f('frames++; if (draw) drawn++;','while(now()<zz);frames++; if (draw) drawn++;');
+f("case 'tick': ","case 'tick': self.__a=Math.max(self.__a||0,Date.now()-m.at);");f("say('stats', { ","say('stats', { age:self.__a,");f("statAt = t; frames = 0;","self.__a=0;statAt = t; frames = 0;");s.textContent=n;return true}""",COUT)
+if os.environ.get('AVANT'): ev("(()=>{const o=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,x){if(m&&m.t==='tick')m.at=Date.now();return o.call(this,m,x)}})()")
+ev("void Game.start(Lib.games.get('starfall'))");pg.wait_for_function('Game.on',timeout=60000);L=[]
+for i in range(9): w(1000);L.append(ev("Game.stats&&[Math.round(Game.stats.fps),Math.round(Game.stats.shown),Game.stats.age,Game.stats.under]"))
+t=ev("(async()=>{const t=performance.now();await Game.leave(true);return Math.round(performance.now()-t)})()")
+e=ev("DB.get('states','starfall|auto').then(s=>!!s)")
+age=max(x[2] for x in L[2:] if x);ok=age<160 and t<2500 and e
+print('OK  ' if ok else 'ECHEC','machine lente (%d ms par image, son %s) : retard des touches %d ms au plus, fermeture %d ms, point garde %s'%(COUT,ev('Sound.mode'),age,t,e),'| images/s, affichees, retard, coupures :',L[2:])

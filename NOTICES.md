@@ -9,6 +9,7 @@
 | liblzma, XZ Utils 5.8.1 | Décompression 7z et xz | 0BSD | `archive/licences/xz.txt`, `archive/licences/xz-0BSD.txt` |
 | zlib | Décompression zip | zlib | https://zlib.net, intégrée par Emscripten |
 | Emscripten, musl, libc++ | Bibliothèques de base du code compilé | MIT, MIT, Apache-2.0 avec exceptions LLVM | https://emscripten.org |
+| Electron, avec Chromium et Node.js | Fenêtre de l'application Mac et Windows | MIT, BSD et autres | https://github.com/electron/electron, licences complètes dans l'application installée |
 | Starfall, de Luis Montes | Démo intégrée | MIT | `art/Starfall-MIT.txt` |
 | DM Sans | Police | OFL 1.1 | `fonts/OFL-DMSans.txt` |
 | Space Grotesk | Police | OFL 1.1 | `fonts/OFL-SpaceGrotesk.txt` |

@@ -46,7 +46,7 @@ if err:
 os.makedirs(web, exist_ok=True)
 name = os.path.join(out if '--node' in sys.argv or prof or variant == 'mt' else web, 'dsengine.js')
 link = ['em++'] + opt + thr + [o for o, _ in res] + ['-o', name, '-sUSE_ZLIB=1', '-sMODULARIZE=1', '-sEXPORT_NAME=DuoEngine',
-    '-sENVIRONMENT=' + ('worker,node' if '--node' in sys.argv else 'worker'), '-sALLOW_MEMORY_GROWTH=1', '-sINITIAL_MEMORY=134217728', '-sSTACK_SIZE=1048576',
+    '-sENVIRONMENT=' + ('worker,node' if '--node' in sys.argv else 'worker'), '-sALLOW_MEMORY_GROWTH=1', '-sINITIAL_MEMORY=201326592', '-sSTACK_SIZE=1048576',
     '-sMAXIMUM_MEMORY=1073741824', '-sFILESYSTEM=1', '-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAPU16,HEAPU32',
     '-sEXPORTED_FUNCTIONS=_main,_malloc,_free', '-sINVOKE_RUN=0', '-sASSERTIONS=0', '-sSUPPORT_LONGJMP=0', '-sMALLOC=emmalloc']
 if prof: link += ['--profiling-funcs']

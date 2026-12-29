@@ -1,8 +1,9 @@
 # Duo Pocket
 
-Tes jeux Nintendo DS sur iPhone, Android, Mac, PC et TV. Une seule app web : elle s'installe, fonctionne sans connexion et garde tes jeux sur l'appareil.
+Tes jeux Nintendo DS sur iPhone, Android, Mac, PC et TV. La même app existe en version web, qui s'installe et fonctionne sans connexion, et en application locale pour Mac et Windows.
 
-**Ouvrir l'app : https://loa2ns.github.io/duo-pocket/**
+- **Version web : https://loa2ns.github.io/duo-pocket/**
+- **Application Mac et Windows : https://github.com/Loa2nS/duo-pocket/releases/latest**
 
 Aucun jeu n'est fourni, à part la démo libre Starfall. Utilise des copies de tes propres cartouches.
 
@@ -12,11 +13,13 @@ Aucun jeu n'est fourni, à part la démo libre Starfall. Utilise des copies de t
 | --- | --- |
 | iPhone, iPad | Ouvre le lien dans Safari, touche Partager, puis « Sur l'écran d'accueil ». **Importe tes jeux depuis l'app installée** : Safari et l'app ne partagent pas leurs données. |
 | Android | Ouvre le lien dans Chrome, puis « Installer l'application ». |
-| Mac | Chrome ou Edge : icône d'installation dans la barre d'adresse. Safari : Fichier, « Ajouter au Dock ». |
-| Windows | Chrome ou Edge : icône d'installation dans la barre d'adresse. |
+| Mac, Windows | Télécharge l'[application](https://github.com/Loa2nS/duo-pocket/releases/latest). La première ouverture demande une confirmation, expliquée sur cette page. |
+| Mac, Windows, sans rien télécharger | Chrome ou Edge : icône d'installation dans la barre d'adresse. Safari : Fichier, « Ajouter au Dock ». |
 | TV | Sur l'ordinateur relié à la télé : bouton « Mode TV », ou touche T. |
 
-Versions minimales : iOS ou Safari 16.4, Chrome ou Edge 91.
+Versions minimales : iOS ou Safari 16.4, Chrome ou Edge 91. Application : macOS 12, Windows 10.
+
+Sur Mac, l'application et Chrome font tourner les jeux nettement plus vite que Safari, et donnent accès au pavé tactile de la manette PS5.
 
 Un fichier autonome, `Duo Pocket.html`, fait la même chose sans serveur ni installation : il s'ouvre d'un double-clic dans Chrome ou Edge.
 
@@ -32,8 +35,8 @@ Bouton **+** ou « Importer », ou glisser-déposer sur ordinateur. Plusieurs fi
 
 Les sauvegardes, points de reprise, favoris, noms, jaquettes et statistiques circulent seuls par un dépôt **privé** de ton compte GitHub. Les jeux ne sont jamais envoyés.
 
-1. Dans l'app : Réglages, Synchronisation. Deux boutons ouvrent les pages GitHub déjà remplies : créer le dépôt, créer la clé.
-2. Colle la clé dans l'app. Elle reste sur l'appareil et n'ouvre que ce dépôt.
+1. Dans l'app : Réglages, Synchronisation. Deux boutons ouvrent les pages GitHub déjà remplies : créer le dépôt, créer le jeton (« personal access token »).
+2. Copie le texte qui commence par `github_pat_` et colle-le dans l'app. GitHub ne l'affiche qu'une fois. Il reste sur l'appareil et n'ouvre que ce dépôt.
 3. Sur les autres appareils : « Copier le code » sur le premier, puis colle ce code.
 
 | Moment | Ce qui se passe |
@@ -63,7 +66,7 @@ Le **pavé tactile** de la manette PS5 passe par WebHID : Chrome ou Edge, sur or
 
 ## Où sont mes données
 
-Dans le stockage du navigateur ou de l'app installée, sur chaque appareil. Supprimer l'icône de l'app sur iPhone efface tout : active la synchronisation, ou exporte une copie depuis Réglages. Une sauvegarde peut aussi sortir ou entrer au format `.sav` standard depuis la fiche du jeu.
+Dans le stockage du navigateur ou de l'app installée, sur chaque appareil. L'application Mac ou Windows a sa propre bibliothèque, à part de celle du navigateur. Supprimer l'icône de l'app sur iPhone efface tout : active la synchronisation, ou exporte une copie depuis Réglages. Une sauvegarde peut aussi sortir ou entrer au format `.sav` standard depuis la fiche du jeu.
 
 ## Limites connues
 
@@ -78,9 +81,10 @@ Dans le stockage du navigateur ou de l'app installée, sur chaque appareil. Supp
 | --- | --- |
 | `docs/` | Le site publié par GitHub Pages. Produit par `app/build.py`, ne pas modifier à la main. |
 | `app/src/` | L'app : bibliothèque (`lib.js`), partie en cours (`play.js`), manettes (`pads.js`), synchronisation (`sync.js`), réglages (`settings.js`), moteur dans son propre fil (`engine.worker.js`), import (`import.worker.js`), styles (`style.css`). |
+| `desktop/` | L'application Mac et Windows (Electron). Elle contient la même page que le site, avec sa fenêtre, ses autorisations et ses mises à jour (`main.js`). |
 | `engine/` | Moteur DeSmuME modifié et son pont vers le navigateur (`port.cpp`). Les changements sont dans `duo-pocket.patch`. Version compilée dans `dist/`. |
 | `archive/` | Lecture des archives : libarchive et liblzma. |
-| `art/`, `fonts/` | Fonds, icônes, démo, polices. |
+| `art/`, `fonts/` | Fonds, dont la boucle vidéo, icônes, démo, polices. |
 | `test/` | Tests automatiques, dont une synchronisation à deux appareils contre un faux GitHub. |
 
 ```sh
@@ -90,13 +94,21 @@ bash archive/build.sh                       # recompile la lecture d'archives (E
 
 # tests : Chrome, Playwright pour Python et 7z
 python3 test/prepare.py
-(cd docs && python3 -m http.server 8123 --bind 127.0.0.1) &
 bash test/all.sh
 ```
 
 Quelques tests utilisent `test/Blimp.nds` (Blimp Chicken, un jeu amateur), à ajouter soi-même.
 
-Pour publier une nouvelle version : modifier `app/src/`, lancer `python3 app/build.py`, envoyer sur `main`. Les appareils proposent la mise à jour à l'ouverture suivante.
+Pour publier une nouvelle version : modifier `app/src/`, lancer `python3 app/build.py`, envoyer sur `main`. Les appareils proposent la mise à jour à l'ouverture suivante, l'application Mac ou Windows aussi : elle lit `docs/version.json`, télécharge la nouvelle page et vérifie chaque fichier avant de la proposer.
+
+L'application elle-même n'est à reconstruire que si `desktop/` change. GitHub s'en charge (`.github/workflows/app.yml`) : augmenter `version` dans `desktop/package.json`, envoyer sur `main`, et les fichiers Mac et Windows arrivent dans « Releases » après avoir été essayés.
+
+```sh
+cd desktop && npm install
+npm start                                   # lance l'application depuis les sources
+npm test                                    # essai complet, mise à jour comprise
+npm run mac                                 # ou npm run win : construit dans desktop/sortie/
+```
 
 ## Licence
 

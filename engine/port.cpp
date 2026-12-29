@@ -155,7 +155,11 @@ static void set_rate(int r) {
 
 extern "C" {
 
+// Memoire des points de reprise, reservee au chargement et gardee : agrandir la memoire en pleine partie coupait le son.
+static std::vector<u8> stateMem;
+
 EMSCRIPTEN_KEEPALIVE int dp_init(int sampleRate) {
+  stateMem.reserve(12 << 20);
   srand((unsigned)time(NULL));
   set_rate(sampleRate);
   CommonSettings.spuInterpolationMode = 1;
@@ -339,7 +343,8 @@ EMSCRIPTEN_KEEPALIVE int dp_polys() { return (int)gfx3d.polylist->count; }
 
 EMSCRIPTEN_KEEPALIVE int dp_state_save(int level) {
   delete stateFile;
-  stateFile = new EMUFILE_MEMORY();
+  stateMem.clear();
+  stateFile = new EMUFILE_MEMORY(&stateMem);
   if (!savestate_save(*stateFile, level)) return 0;
   return (int)stateFile->size();
 }
