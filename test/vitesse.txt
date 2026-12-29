@@ -1,0 +1,7 @@
+# Avance rapide x2, x3, x4 et retour a la normale
+if ev("Lib.here().length")<2: imp(['@/test/DuoTest.nds']); w(700); ev('Sheets.closeAll()')
+ev("void Game.start([...Lib.games.values()].find(g=>g.title.startsWith('Cartouche')),'cart')"); pg.wait_for_function('Game.on',timeout=20000); w(2500)
+for v in (2,3,4,1):
+    ev("Game.toggleFast(%d)"%v); w(2200); u=ev('Game.stats.under'); o=[]
+    for i in range(4): w(1000); o.append(ev('Game.stats.fps'))
+    print('vitesse x%d : %.0f images/s du jeu (×%.2f), %d coupure(s) de son en 4 s'%(v,sum(o)/4,sum(o)/4/59.8261,ev('Game.stats.under')-u))

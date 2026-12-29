@@ -2,7 +2,7 @@
 'use strict';
 const FPS = 59.8261;
 let M, G = null, rom = null, port = null, running = false, busy = false;
-let rate = 48000, spf = rate / FPS, level = 0, levelAt = 0, produced = 0, lastReport = -1e9, reported = 0;
+let rate = 48000, spf = rate / FPS, level = 0, levelAt = 0, produced = 0, goal = 0, lastReport = -1e9, reported = 0;
 let keys = 0, tap = 0, pen = [0, 0, 0], penTap = 0, speed = 1, fluid = true, hz = 60;
 let scale = 1, wantHd = false, flat = 0, poly3d = 0, hdBad = false;
 let drawMs = 6, skipMs = 5, ffMs = 12, frames = 0, drawn = 0, skipped = 0, under = 0, statAt = 0, work = 0;
@@ -68,9 +68,9 @@ function setScale(s) { if (s !== scale) { scale = s; M._dp_opt(1, s); say('scale
 
 // ---- Cadence : le tampon audio sert d'horloge, l'ecran donne le rythme.
 function drain() { const t = now(); level -= (t - levelAt) * rate / 1000; levelAt = t; if (level < -spf * 6) level = -spf * 6; }
-function report(d) { // [reserve, recus, manques]
-  if (!d || d.length !== 3) return;
-  lastReport = now(); under = d[2]; reported = d[1];
+function report(d) { // [reserve, recus, manques, reserve visee]
+  if (!d || d.length !== 4) return;
+  lastReport = now(); under = d[2]; reported = d[1]; goal = d[3];
   if (running) { level = d[0] + (produced - d[1]); levelAt = lastReport; }
 }
 function one(draw) {
@@ -108,8 +108,9 @@ function picture() {
 function pump(tick) {
   if (!running || busy) return;
   drain();
-  const target = spf * 2.6, low = spf * 1.1, lock = hz > 57.5 && hz < 62.5; let n = 0;
-  if (tick) { if (lock ? level < target + spf * 1.4 : level < target) n = 1; }
+  // Ecran a 60 Hz : une image par rafraichissement. Sinon (economie d'energie a 30 Hz, 120 Hz, page chargee), c'est le son qui rythme.
+  const lock = hz > 57.5 && hz < 62.5, target = goal || spf * 2.6, low = target - spf * (lock ? 1.1 : .8); let n = 0;
+  if (lock ? tick && level < target + spf * 1.4 : level < target) n = 1;
   if (level + n * spf < low) n = Math.min(4, Math.ceil((low - level) / spf));
   if (n > 1 && drawMs > 40) n = 1;
   for (let i = 0; i < n; i++) step(i === n - 1 || !fluid);

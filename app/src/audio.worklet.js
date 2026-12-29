@@ -30,10 +30,10 @@ class DuoOut extends AudioWorkletProcessor {
         const a = this.r, b = (a + 1) % this.N, f = this.f;
         l[i] = (this.L[a] + (this.L[b] - this.L[a]) * f) * this.g; r[i] = (this.R[a] + (this.R[b] - this.R[a]) * f) * this.g;
         if (live) { this.f += s; while (this.f >= 1) { this.f -= 1; this.r = (this.r + 1) % this.N; this.n--; } }
-        else if (this.on && !this.mute) { this.on = false; this.miss++; }
+        else if (this.on && !this.mute) { this.on = false; this.miss++; this.goal = Math.min(sampleRate * .1, this.goal * 1.12); } // appareil juste : reserve un peu plus grande plutot que des craquements
       }
     }
-    if (++this.q >= 6) { this.q = 0; if (this.p) this.p.postMessage([this.n, this.recv, this.miss]); }
+    if (++this.q >= 4) { this.q = 0; if (this.p) this.p.postMessage([this.n, this.recv, this.miss, this.goal]); }
     return true;
   }
 }

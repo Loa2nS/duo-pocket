@@ -1,0 +1,13 @@
+# Cadence du jeu quand l'ecran n'est pas a 60 Hz : economie d'energie (30 Hz), 120 Hz, et ecran irregulier
+Q="(()=>{const o=window.requestAnimationFrame.bind(window);let q=[],id=1,on=false,last=0;const go=t=>{last=t;const c=q;q=[];on=false;for(const x of c)x[1](t)};const next=()=>{%s};window.requestAnimationFrame=f=>{q.push([id,f]);if(!on){on=true;next()}return id++};window.cancelAnimationFrame=i=>{q=q.filter(x=>x[0]!==i)}})()"
+M={'60':'','30 (economie d’energie)':Q%"const f=t=>t-last<30?o(f):go(t);o(f)",'120':Q%"setTimeout(()=>go(performance.now()),Math.max(0,8.3-(performance.now()-last)))",'irregulier':Q%"setTimeout(()=>go(performance.now()),8+Math.random()*30)"}
+def imp2(f):
+    with pg.expect_file_chooser() as fc: pg.evaluate('void Lib.import()')
+    fc.value.set_files(f); pg.wait_for_function('!Lib.importing',timeout=60000,polling=200)
+for n,js in M.items():
+    pg=c.new_page(); js and pg.add_init_script(js); ev=pg.evaluate
+    pg.goto(URL+'?v=%s'%n[:2]); pg.wait_for_timeout(1200)
+    if ev("Lib.here().length")<2: imp2(['@/test/DuoTest.nds']); pg.wait_for_timeout(700); ev('Sheets.closeAll()')
+    ev("void Game.start([...Lib.games.values()].find(g=>g.title.startsWith('Cartouche')),'cart')"); pg.wait_for_function('Game.on',timeout=20000,polling=200); pg.wait_for_timeout(3500); u0=ev('Game.stats.under'); o=[]
+    for i in range(8): pg.wait_for_timeout(1000); s=ev('Game.stats'); o.append(s['fps'])
+    print('ecran %-26s : %.1f images/s du jeu, %.1f affichees, %d coupure(s) de son en 8 s'%(n,sum(o)/len(o),s['shown'],s['under']-u0)); ev('void Game.leave()'); pg.wait_for_timeout(900); pg.close()

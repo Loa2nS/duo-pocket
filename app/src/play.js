@@ -177,7 +177,7 @@ const Game = {
       else if (!coarse() && !Nav.pad && !S.seenKeys) { toast('Échap : menu rapide   ·   F : plein écran', { ms: 4500 }); S.seenKeys = 1; saveS(); }
       if (!isIOS) history.pushState({ jeu: 1 }, ''); // bouton retour d'Android. Pas sur iPhone : le bord gauche declencherait un retour en jouant.
     } catch (e) {
-      console.error('Lancement', e); const c = e.code || e.message; return fail(c === 'crypt' ? 'Cette ROM est chiffrée. Il faut une copie déchiffrée de ta cartouche.' : c === 'absent' ? 'Le fichier du jeu est introuvable. Importe-le à nouveau.' : c === 'rom' ? 'Ce fichier n’est pas un jeu DS lisible.' : 'Lancement impossible. Relance l’app puis réessaie.');
+      console.error('Lancement', e); const c = e instanceof WebAssembly.CompileError ? 'wasm' : e.code || e.message; return fail(c === 'crypt' ? 'Cette ROM est chiffrée. Il faut une copie déchiffrée de ta cartouche.' : c === 'absent' ? 'Le fichier du jeu est introuvable. Importe-le à nouveau.' : c === 'rom' ? 'Ce fichier n’est pas un jeu DS lisible.' : c === 'wasm' ? 'Ce navigateur est trop ancien pour le moteur. Il faut iOS ou Safari 16.4, Chrome ou Edge 91, au minimum.' : 'Lancement impossible. Relance l’app puis réessaie.');
     }
   },
   msg(m, ok, ko) {
@@ -191,7 +191,8 @@ const Game = {
     }
   },
   run(v) { // reprise ou pause
-    if (!this.w) return; if (v && this.paused) { this.paused = false; this.t0 = performance.now(); this.w.postMessage({ t: 'run' }); Wake.on(); } else if (!v && !this.paused) { this.paused = true; this.count(); In.clear(); this.w.postMessage({ t: 'pause' }); Wake.off(); }
+    if (!this.w) return; if (v && this.paused) { Sound.unlock(); this.paused = false; // apres un appel ou Siri, iOS veut un geste pour rendre le son
+      this.t0 = performance.now(); this.w.postMessage({ t: 'run' }); Wake.on(); } else if (!v && !this.paused) { this.paused = true; this.count(); In.clear(); this.w.postMessage({ t: 'pause' }); Wake.off(); }
   },
   count() { if (this.t0) { this.played += (performance.now() - this.t0) / 1000; this.t0 = 0; } const s = Math.floor(this.played); if (s > 0) { this.played -= s; Lib.time(this.g, s); } },
   loop() {

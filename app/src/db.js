@@ -1,13 +1,16 @@
 // Base locale (IndexedDB), partagee par la page et les workers.
 const DB = (() => {
   const STORES = ['games', 'roms', 'saves', 'states', 'shots', 'covers', 'kv'];
-  let p = null;
+  let p = null, ram = null;
   const open = () => p || (p = new Promise((ok, ko) => {
     const r = indexedDB.open('duo-pocket', 1);
     r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
     r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); p = null; }; d.onclose = () => { p = null; }; ok(d); };
     r.onerror = () => { p = null; ko(r.error); };
   }));
+  // Stockage interdit (apercu dans une autre app, page isolee) : on travaille en memoire, rien n'est garde.
+  const memory = () => { const M = {}, S = s => (M[s] ||= new Map()), keys = s => [...S(s).keys()].sort(); return { get: (s, k) => S(s).get(k), put: (s, k, v) => { S(s).set(k, v); return k; }, del: (s, k) => { S(s).delete(k); }, keys, all: s => [...S(s).values()], prefix: (s, q) => keys(s).filter(k => k.startsWith(q)) }; };
+  const ready = (async () => { for (let i = 0; i < 3; i++) { try { await open(); return; } catch { await new Promise(r => setTimeout(r, 150)); } } ram = memory(); })();
   const run = async (store, mode, fn, retry = true) => {
     try {
       const d = await open();
@@ -22,7 +25,7 @@ const DB = (() => {
       p = null; return run(store, mode, fn, false);
     }
   };
-  return {
+  const idb = {
     get: (s, k) => run(s, 'readonly', o => o.get(k)),
     put: (s, k, v) => run(s, 'readwrite', o => o.put(v, k)),
     del: (s, k) => run(s, 'readwrite', o => o.delete(k)),
@@ -30,7 +33,9 @@ const DB = (() => {
     all: s => run(s, 'readonly', o => o.getAll()),
     // Cles commencant par un prefixe
     prefix: (s, pre) => run(s, 'readonly', o => o.getAllKeys(IDBKeyRange.bound(pre, pre + '\uffff'))),
-  };
+  }, api = { get mem() { return !!ram; } };
+  for (const k of Object.keys(idb)) api[k] = async (...a) => { await ready; return (ram || idb)[k](...a); };
+  return api;
 })();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 // SHA-256 de secours quand crypto.subtle n'est pas disponible (page ouverte en local dans certains navigateurs).

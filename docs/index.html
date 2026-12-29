@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Duo Pocket">
 <meta name="format-detection" content="telephone=no">
-<meta name="build" content="0ea67c243425">
+<meta name="build" content="cb9c14dcfdd4">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -156,13 +156,16 @@ body.tv .sheet,body.tv #toast{zoom:var(--z,1)}body.tv .sheet{max-height:calc((va
 <script type="text/plain" id="w-db">// Base locale (IndexedDB), partagee par la page et les workers.
 const DB = (() => {
   const STORES = ['games', 'roms', 'saves', 'states', 'shots', 'covers', 'kv'];
-  let p = null;
+  let p = null, ram = null;
   const open = () => p || (p = new Promise((ok, ko) => {
     const r = indexedDB.open('duo-pocket', 1);
     r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
     r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); p = null; }; d.onclose = () => { p = null; }; ok(d); };
     r.onerror = () => { p = null; ko(r.error); };
   }));
+  // Stockage interdit (apercu dans une autre app, page isolee) : on travaille en memoire, rien n'est garde.
+  const memory = () => { const M = {}, S = s => (M[s] ||= new Map()), keys = s => [...S(s).keys()].sort(); return { get: (s, k) => S(s).get(k), put: (s, k, v) => { S(s).set(k, v); return k; }, del: (s, k) => { S(s).delete(k); }, keys, all: s => [...S(s).values()], prefix: (s, q) => keys(s).filter(k => k.startsWith(q)) }; };
+  const ready = (async () => { for (let i = 0; i < 3; i++) { try { await open(); return; } catch { await new Promise(r => setTimeout(r, 150)); } } ram = memory(); })();
   const run = async (store, mode, fn, retry = true) => {
     try {
       const d = await open();
@@ -177,7 +180,7 @@ const DB = (() => {
       p = null; return run(store, mode, fn, false);
     }
   };
-  return {
+  const idb = {
     get: (s, k) => run(s, 'readonly', o => o.get(k)),
     put: (s, k, v) => run(s, 'readwrite', o => o.put(v, k)),
     del: (s, k) => run(s, 'readwrite', o => o.delete(k)),
@@ -185,7 +188,9 @@ const DB = (() => {
     all: s => run(s, 'readonly', o => o.getAll()),
     // Cles commencant par un prefixe
     prefix: (s, pre) => run(s, 'readonly', o => o.getAllKeys(IDBKeyRange.bound(pre, pre + '\uffff'))),
-  };
+  }, api = { get mem() { return !!ram; } };
+  for (const k of Object.keys(idb)) api[k] = async (...a) => { await ready; return (ram || idb)[k](...a); };
+  return api;
 })();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 // SHA-256 de secours quand crypto.subtle n'est pas disponible (page ouverte en local dans certains navigateurs).
@@ -236,7 +241,7 @@ if (typeof exports === 'object' && typeof module === 'object') {
 'use strict';
 const FPS = 59.8261;
 let M, G = null, rom = null, port = null, running = false, busy = false;
-let rate = 48000, spf = rate / FPS, level = 0, levelAt = 0, produced = 0, lastReport = -1e9, reported = 0;
+let rate = 48000, spf = rate / FPS, level = 0, levelAt = 0, produced = 0, goal = 0, lastReport = -1e9, reported = 0;
 let keys = 0, tap = 0, pen = [0, 0, 0], penTap = 0, speed = 1, fluid = true, hz = 60;
 let scale = 1, wantHd = false, flat = 0, poly3d = 0, hdBad = false;
 let drawMs = 6, skipMs = 5, ffMs = 12, frames = 0, drawn = 0, skipped = 0, under = 0, statAt = 0, work = 0;
@@ -302,9 +307,9 @@ function setScale(s) { if (s !== scale) { scale = s; M._dp_opt(1, s); say('scale
 
 // ---- Cadence : le tampon audio sert d'horloge, l'ecran donne le rythme.
 function drain() { const t = now(); level -= (t - levelAt) * rate / 1000; levelAt = t; if (level < -spf * 6) level = -spf * 6; }
-function report(d) { // [reserve, recus, manques]
-  if (!d || d.length !== 3) return;
-  lastReport = now(); under = d[2]; reported = d[1];
+function report(d) { // [reserve, recus, manques, reserve visee]
+  if (!d || d.length !== 4) return;
+  lastReport = now(); under = d[2]; reported = d[1]; goal = d[3];
   if (running) { level = d[0] + (produced - d[1]); levelAt = lastReport; }
 }
 function one(draw) {
@@ -342,8 +347,9 @@ function picture() {
 function pump(tick) {
   if (!running || busy) return;
   drain();
-  const target = spf * 2.6, low = spf * 1.1, lock = hz > 57.5 && hz < 62.5; let n = 0;
-  if (tick) { if (lock ? level < target + spf * 1.4 : level < target) n = 1; }
+  // Ecran a 60 Hz : une image par rafraichissement. Sinon (economie d'energie a 30 Hz, 120 Hz, page chargee), c'est le son qui rythme.
+  const lock = hz > 57.5 && hz < 62.5, target = goal || spf * 2.6, low = target - spf * (lock ? 1.1 : .8); let n = 0;
+  if (lock ? tick && level < target + spf * 1.4 : level < target) n = 1;
   if (level + n * spf < low) n = Math.min(4, Math.ceil((low - level) / spf));
   if (n > 1 && drawMs > 40) n = 1;
   for (let i = 0; i < n; i++) step(i === n - 1 || !fluid);
@@ -578,10 +584,10 @@ class DuoOut extends AudioWorkletProcessor {
         const a = this.r, b = (a + 1) % this.N, f = this.f;
         l[i] = (this.L[a] + (this.L[b] - this.L[a]) * f) * this.g; r[i] = (this.R[a] + (this.R[b] - this.R[a]) * f) * this.g;
         if (live) { this.f += s; while (this.f >= 1) { this.f -= 1; this.r = (this.r + 1) % this.N; this.n--; } }
-        else if (this.on && !this.mute) { this.on = false; this.miss++; }
+        else if (this.on && !this.mute) { this.on = false; this.miss++; this.goal = Math.min(sampleRate * .1, this.goal * 1.12); } // appareil juste : reserve un peu plus grande plutot que des craquements
       }
     }
-    if (++this.q >= 6) { this.q = 0; if (this.p) this.p.postMessage([this.n, this.recv, this.miss]); }
+    if (++this.q >= 4) { this.q = 0; if (this.p) this.p.postMessage([this.n, this.recv, this.miss, this.goal]); }
     return true;
   }
 }
@@ -592,13 +598,16 @@ const VERSION='2.0.0',ENGINE_ID='desmume-1';
 // Base locale (IndexedDB), partagee par la page et les workers.
 const DB = (() => {
   const STORES = ['games', 'roms', 'saves', 'states', 'shots', 'covers', 'kv'];
-  let p = null;
+  let p = null, ram = null;
   const open = () => p || (p = new Promise((ok, ko) => {
     const r = indexedDB.open('duo-pocket', 1);
     r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
     r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); p = null; }; d.onclose = () => { p = null; }; ok(d); };
     r.onerror = () => { p = null; ko(r.error); };
   }));
+  // Stockage interdit (apercu dans une autre app, page isolee) : on travaille en memoire, rien n'est garde.
+  const memory = () => { const M = {}, S = s => (M[s] ||= new Map()), keys = s => [...S(s).keys()].sort(); return { get: (s, k) => S(s).get(k), put: (s, k, v) => { S(s).set(k, v); return k; }, del: (s, k) => { S(s).delete(k); }, keys, all: s => [...S(s).values()], prefix: (s, q) => keys(s).filter(k => k.startsWith(q)) }; };
+  const ready = (async () => { for (let i = 0; i < 3; i++) { try { await open(); return; } catch { await new Promise(r => setTimeout(r, 150)); } } ram = memory(); })();
   const run = async (store, mode, fn, retry = true) => {
     try {
       const d = await open();
@@ -613,7 +622,7 @@ const DB = (() => {
       p = null; return run(store, mode, fn, false);
     }
   };
-  return {
+  const idb = {
     get: (s, k) => run(s, 'readonly', o => o.get(k)),
     put: (s, k, v) => run(s, 'readwrite', o => o.put(v, k)),
     del: (s, k) => run(s, 'readwrite', o => o.delete(k)),
@@ -621,7 +630,9 @@ const DB = (() => {
     all: s => run(s, 'readonly', o => o.getAll()),
     // Cles commencant par un prefixe
     prefix: (s, pre) => run(s, 'readonly', o => o.getAllKeys(IDBKeyRange.bound(pre, pre + '\uffff'))),
-  };
+  }, api = { get mem() { return !!ram; } };
+  for (const k of Object.keys(idb)) api[k] = async (...a) => { await ready; return (ram || idb)[k](...a); };
+  return api;
 })();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 // SHA-256 de secours quand crypto.subtle n'est pas disponible (page ouverte en local dans certains navigateurs).
@@ -918,7 +929,7 @@ const Game = {
       else if (!coarse() && !Nav.pad && !S.seenKeys) { toast('Échap : menu rapide   ·   F : plein écran', { ms: 4500 }); S.seenKeys = 1; saveS(); }
       if (!isIOS) history.pushState({ jeu: 1 }, ''); // bouton retour d'Android. Pas sur iPhone : le bord gauche declencherait un retour en jouant.
     } catch (e) {
-      console.error('Lancement', e); const c = e.code || e.message; return fail(c === 'crypt' ? 'Cette ROM est chiffrée. Il faut une copie déchiffrée de ta cartouche.' : c === 'absent' ? 'Le fichier du jeu est introuvable. Importe-le à nouveau.' : c === 'rom' ? 'Ce fichier n’est pas un jeu DS lisible.' : 'Lancement impossible. Relance l’app puis réessaie.');
+      console.error('Lancement', e); const c = e instanceof WebAssembly.CompileError ? 'wasm' : e.code || e.message; return fail(c === 'crypt' ? 'Cette ROM est chiffrée. Il faut une copie déchiffrée de ta cartouche.' : c === 'absent' ? 'Le fichier du jeu est introuvable. Importe-le à nouveau.' : c === 'rom' ? 'Ce fichier n’est pas un jeu DS lisible.' : c === 'wasm' ? 'Ce navigateur est trop ancien pour le moteur. Il faut iOS ou Safari 16.4, Chrome ou Edge 91, au minimum.' : 'Lancement impossible. Relance l’app puis réessaie.');
     }
   },
   msg(m, ok, ko) {
@@ -932,7 +943,8 @@ const Game = {
     }
   },
   run(v) { // reprise ou pause
-    if (!this.w) return; if (v && this.paused) { this.paused = false; this.t0 = performance.now(); this.w.postMessage({ t: 'run' }); Wake.on(); } else if (!v && !this.paused) { this.paused = true; this.count(); In.clear(); this.w.postMessage({ t: 'pause' }); Wake.off(); }
+    if (!this.w) return; if (v && this.paused) { Sound.unlock(); this.paused = false; // apres un appel ou Siri, iOS veut un geste pour rendre le son
+      this.t0 = performance.now(); this.w.postMessage({ t: 'run' }); Wake.on(); } else if (!v && !this.paused) { this.paused = true; this.count(); In.clear(); this.w.postMessage({ t: 'pause' }); Wake.off(); }
   },
   count() { if (this.t0) { this.played += (performance.now() - this.t0) / 1000; this.t0 = 0; } const s = Math.floor(this.played); if (s > 0) { this.played -= s; Lib.time(this.g, s); } },
   loop() {
@@ -1401,10 +1413,10 @@ const Lib = {
   },
   // --- import
   async import(files) {
-    if (this.importing) return toast('Un import est déjà en cours'); if (!files) files = await pick({ many: true, accept: '.nds,.zip,.rar,.7z' }); if (!files.length) return;
+    if (this.importing) return toast('Un import est déjà en cours'); if (DB.mem) return toast('Import impossible dans cet aperçu. Ouvre l’app dans ton navigateur.'); if (!files) files = await pick({ many: true, accept: '.nds,.zip,.rar,.7z' }); if (!files.length) return;
     this.importing = true; navigator.storage?.persist?.().catch(() => { }); const nm = h('b', null, ''), pr = h('input', { type: 'range', min: 0, max: 100, value: 0, disabled: true, tabindex: -1, style: 'pointer-events:none', 'aria-hidden': 'true' }), tx = h('p.note', null, 'Garde l’app ouverte jusqu’à la fin.'), css = pr.style; css.setProperty('--p', '0%');
     const s = Sheets.open({ cls: 'ask imp', title: files.length > 1 ? `Import de ${files.length} fichiers` : 'Import en cours', sticky: true, body: [nm, pr, tx] }); $('.close', s.box).remove(); const w = workerOf('import'), added = [], dup = [], bad = [], pend = []; let k = 0;
-    w.postMessage({ files, wasm: await wasmOf('unpack') });
+    w.postMessage({ files, wasm: await wasmOf('unpack').catch(() => null) });
     await new Promise(ok => { w.onerror = () => { bad.push({ name: '', why: 'illisible' }); ok(); }; w.onmessage = e => { const m = e.data; if (m.t === 'file') { k = m.k; nm.textContent = m.name; css.setProperty('--p', (m.k - 1) / m.n * 100 + '%'); } else if (m.t === 'progress') css.setProperty('--p', (k - 1 + m.f) / files.length * 100 + '%'); else if (m.t === 'item') { if (m.status === 'new') pend.push(this.adopt(m, added)); else (m.status === 'dup' ? dup : bad).push(m); } else if (m.t === 'done') ok(); }; });
     await Promise.all(pend); w.terminate(); this.importing = false; Sheets.close(s); if (added.length) { this.q = ''; this.tab = 'all'; this.id = added[0].id; DB.put('kv', 'sel', this.id).catch(() => { }); } this.refresh(); if (added.length) Sync.pull(true).then(() => Sync.push()); // points de reprise de ces jeux, deja faits ailleurs
     const why = { taille: 'taille non prise en charge (512 Mo maximum)', dsi: 'jeu réservé à la DSi', illisible: 'ce n’est pas une ROM DS', archive: 'archive endommagée ou incomplète', vide: 'aucun jeu .nds dans l’archive', mdp: 'archive protégée par un mot de passe', place: 'plus assez d’espace sur l’appareil', refus: 'le navigateur a refusé de l’enregistrer (navigation privée ?)', sav: 'une sauvegarde s’importe depuis la fiche du jeu' }, msg = [added.length ? plural(added.length, 'jeu ajouté', 'jeux ajoutés') : '', dup.length ? plural(dup.length, 'déjà présent', 'déjà présents') : '', bad.length ? plural(bad.length, 'refusé', 'refusés') : ''].filter(Boolean).join(' · ');
@@ -1441,7 +1453,6 @@ function sizeApp() { // En app installee, iOS annonce parfois une hauteur ampute
   let H = innerHeight; if (isIOS && standalone) { const p = innerHeight >= innerWidth, s = p ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height); if (s - H > 0 && s - H < 110) H = s; } document.documentElement.style.setProperty('--H', H + 'px'); if (scrollY) scrollTo(0, 0); layout();
 }
 async function boot() {
-  try { await DB.get('kv', 'settings'); } catch { document.body.innerHTML = '<p style="padding:60px 24px;font:16px system-ui">Le stockage local est bloqué. Ouvre Duo Pocket hors navigation privée.</p>'; return; }
   S = { ...DEF, ...(await DB.get('kv', 'settings') || {}) }; if (!WAVES.some(w => w[0] === S.wave)) S.wave = DEF.wave; if (!COLORS.some(c => c[0] === S.color)) S.color = DEF.color; $('.brand').innerHTML = LOGO + 'Duo Pocket'; await Dev.init(); Screen.init(); stageEvents(); keyEvents(); await Lib.init(); await document.fonts?.ready; await Theme.apply(); sizeApp(); Lib.refresh(); $('#boot')?.remove();
   addEventListener('resize', () => { sizeApp(); if (document.body.classList.contains('tv')) tvScale(true); }); screen.orientation?.addEventListener?.('change', () => setTimeout(sizeApp, 120)); visualViewport?.addEventListener('resize', () => { if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) sizeApp(); }); document.addEventListener('fullscreenchange', () => { setTimeout(sizeApp, 60); if (!document.fullscreenElement && document.body.classList.contains('tv') && !Game.on) Lib.tv(false); });
   $('#lib').addEventListener('scroll', () => { $('.bar').classList.toggle('stuck', $('.bar').getBoundingClientRect().top <= 1); $('#bg').style.opacity = clamp(1 - $('#lib').scrollTop / 380, 0, 1); }, { passive: true });
@@ -1450,8 +1461,11 @@ async function boot() {
   const drop = $('#drop'); let dn = 0; addEventListener('dragenter', e => { if (!Game.on && [...(e.dataTransfer?.types || [])].includes('Files')) { dn++; drop.hidden = false; } }); addEventListener('dragleave', () => { if (--dn <= 0) { dn = 0; drop.hidden = true; } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); dn = 0; drop.hidden = true; if (!Game.on && e.dataTransfer.files.length) Lib.import([...e.dataTransfer.files]); });
   const idle = () => { if (!Game.on) Pads.poll(); requestAnimationFrame(idle); }; addEventListener('gamepadconnected', () => Pads.update()); addEventListener('gamepaddisconnected', () => Pads.update()); requestAnimationFrame(idle); Pads.auto();
   if (S.tv && innerWidth >= 760) { document.body.classList.add('tv'); tvScale(true); Lib.icons(); }
-  await Pwa.init(); await Sync.init(); Lib.icons(); tidy(); if (isIOS && !standalone && !isLocal && !sessionStorage.getItem('inst')) { const n = h('div.notice', null, ic('phoneadd', 24), h('div', null, h('b', null, 'Installe d’abord l’app'), 'Touche Partager, puis « Sur l’écran d’accueil ». Importe ensuite tes jeux depuis l’app installée.'), h('button.c', { 'aria-label': 'Masquer', onclick: () => { sessionStorage.setItem('inst', '1'); n.remove(); } }, ic('x', 18))); $('.top').after(n); }
+  await Pwa.init(); await Sync.init(); Lib.icons(); tidy();
+  if (DB.mem) $('.top').after(h('div.notice', null, ic('file', 24), h('div', null, h('b', null, 'Aperçu'), 'Le stockage est bloqué ici. Tu peux essayer la démo, mais rien n’est gardé et l’import est désactivé. Ouvre l’app dans ton navigateur pour jouer à tes jeux.')));
+  else if (isIOS && !standalone && !isLocal && !seen()) { const n = h('div.notice', null, ic('phoneadd', 24), h('div', null, h('b', null, 'Installe d’abord l’app'), 'Touche Partager, puis « Sur l’écran d’accueil ». Importe ensuite tes jeux depuis l’app installée.'), h('button.c', { 'aria-label': 'Masquer', onclick: () => { try { sessionStorage.setItem('inst', '1'); } catch { } n.remove(); } }, ic('x', 18))); $('.top').after(n); }
 }
+const seen = () => { try { return !!sessionStorage.getItem('inst'); } catch { return false; } };
 async function tidy() { // fichiers d'un import interrompu
   try { const keep = new Set([...Lib.games.values()].map(g => g.file).filter(Boolean)), d = await romDir(); if (!d.keys) return; for await (const n of d.keys()) if (!keep.has(n) && !Lib.importing) await d.removeEntry(n).catch(() => { }); } catch { }
 }

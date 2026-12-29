@@ -16,6 +16,8 @@ Aucun jeu n'est fourni, à part la démo libre Starfall. Utilise des copies de t
 | Windows | Chrome ou Edge : icône d'installation dans la barre d'adresse. |
 | TV | Sur l'ordinateur relié à la télé : bouton « Mode TV », ou touche T. |
 
+Versions minimales : iOS ou Safari 16.4, Chrome ou Edge 91.
+
 Un fichier autonome, `Duo Pocket.html`, fait la même chose sans serveur ni installation : il s'ouvre d'un double-clic dans Chrome ou Edge.
 
 ## Ajouter des jeux
