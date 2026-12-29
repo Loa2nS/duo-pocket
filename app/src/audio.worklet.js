@@ -71,7 +71,7 @@ class DuoOut extends AudioWorkletProcessor {
       }
     }
     if (this.s) { const s = this.s; s[5] = this.recv; s[6] = this.miss; s[7] = this.goal; s[8] = this.fix; Atomics.store(s, 4, this.n); Atomics.store(s, 10, this.cmd); Atomics.add(s, 11, 1); }
-    else if (++this.q >= 4) { this.q = 0; if (this.p) this.p.postMessage([this.n, this.recv, this.miss, this.goal, this.fix]); }
+    else if (++this.q >= 4) { this.q = 0; if (this.p) this.p.postMessage([this.n, this.recv, this.miss, this.goal, this.fix, Date.now()]); }
     return true;
   }
 }

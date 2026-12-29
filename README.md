@@ -94,7 +94,6 @@ bash archive/build.sh                       # recompile la lecture d'archives (E
 
 # tests : Chrome, Playwright pour Python et 7z
 python3 test/prepare.py
-(cd docs && python3 -m http.server 8123 --bind 127.0.0.1) &
 bash test/all.sh
 ```
 

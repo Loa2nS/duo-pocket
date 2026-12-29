@@ -204,7 +204,7 @@ const Game = {
     const f = t => {
       if (!this.on) return; this.raf = requestAnimationFrame(f); if (prev) { const d = t - prev; if (d > 2 && d < 60) { acc.push(d); if (acc.length > 40) { acc.sort((a, b) => a - b); this.hz = 1000 / acc[20]; acc = []; } } } prev = t;
       Pads.poll(); if (Screen.fresh) Screen.draw(); if (this.paused) return;
-      const p = In.pen; this.w.postMessage({ t: 'tick', k: In.held, tap: In.tap, p, pt: In.penTap, hz: this.hz }); In.tap = 0; In.penTap = 0;
+      const p = In.pen; this.w.postMessage({ t: 'tick', k: In.held, tap: In.tap, p, pt: In.penTap, hz: this.hz, at: Date.now() }); In.tap = 0; In.penTap = 0;
       if (t - saveAt > 60000) { saveAt = t; this.count(); this.t0 = performance.now(); this.w.postMessage({ t: 'state', key: this.g.id + '|auto', soft: 1 }); }
     }; this.raf = requestAnimationFrame(f);
   },

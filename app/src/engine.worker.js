@@ -67,10 +67,10 @@ function setScale(s) { if (s !== scale) { scale = s; M._dp_opt(1, s); say('scale
 
 // ---- Cadence : le tampon audio sert d'horloge, l'ecran donne le rythme.
 function drain() { const t = now(); level -= (t - levelAt) * rate / 1000; levelAt = t; if (level < -spf * 6) level = -spf * 6; }
-function report(d) { // [reserve, recus, coupures, reserve visee, retouches]
-  if (!d || d.length !== 5) return;
+function report(d) { // [reserve, recus, coupures, reserve visee, retouches, heure]
+  if (!d || d.length !== 6) return;
   lastReport = now(); under = d[2]; reported = d[1]; goal = d[3]; fix = d[4];
-  if (running) { level = d[0] + (produced - d[1]); levelAt = lastReport; }
+  if (running) { level = d[0] + (produced - d[1]) - Math.max(0, Date.now() - d[5]) * rate / 1000; levelAt = lastReport; }
 }
 function one(draw) {
   const a = now(); const k = keys | tap;
@@ -91,7 +91,7 @@ function sendPcm(a) {
 // [4] reserve [5] recus [6] coupures [7] reserve visee [8] retouches [9] position de depart [10] dernier ordre execute [11] battement, puis le son.
 function openPort(m) {
   if (m.sab) { sh = new Int32Array(m.sab, 0, 16); shd = new Int16Array(m.sab, 64, 32768); }
-  else { sh = null; port = m.port; port.onmessage = v => { report(v.data); pump(false); }; }
+  else { sh = null; port = m.port; port.onmessage = v => { report(v.data); if (fresh(v.data[5])) pump(false); }; }
 }
 function order(type) { // 1 : repartir de zero, 2 : silence
   if (sh) { if (type === 1) Atomics.store(sh, 9, sh[0]); Atomics.store(sh, 3, type); Atomics.add(sh, 2, 1); clearInterval(beat); beat = type === 1 ? setInterval(() => pump(false), 4) : 0; }
@@ -124,6 +124,9 @@ function picture() {
   let b = pool.pop(); if (!b || b.byteLength !== n) b = new ArrayBuffer(n);
   new Uint8Array(b).set(M.HEAPU8.subarray(p, p + n)); say('frame', { b, w, h }, [b]);
 }
+// Un ordre qui a attendu derriere un calcul ne relance pas de calcul : il met seulement les touches a jour.
+// Sans cela, sur une machine trop lente pour un jeu, les ordres s'empilent et tout prend du retard.
+const fresh = at => Date.now() - at < 25;
 function pump(tick) {
   if (!running || busy) return;
   if (sh && alive()) listen(); else drain(); // son suspendu par le navigateur : le temps reel prend le relais
@@ -132,7 +135,7 @@ function pump(tick) {
   const lock = hz > 57.5 && hz < 62.5, target = (goal || spf * 2.6) + (ahead ? spf * 2 : 0), low = target - spf * (lock ? 1.1 : .8); let n = 0;
   if (lock ? tick && level < target + spf * 1.4 : level < target) n = 1;
   if (level + n * spf < low) n = Math.min(4, Math.ceil((low - level) / spf));
-  if (n > 1 && drawMs > 40) n = 1;
+  if (n > 1) { const c = speed > 1 ? ffMs : drawMs; n = Math.min(n, 1 + Math.floor(Math.max(0, 45 - c) / Math.max(1, speed > 1 ? ffMs : fluid ? skipMs : drawMs))); } // rattrapage : 45 ms de calcul d'affilee au plus
   for (let i = 0; i < n; i++) step(i === n - 1 || !fluid);
   if (n) after();
   if (ahead && !dirty && !flushing && (level > target - spf * .7 || now() > ahead.end)) { const a = ahead; ahead = null; saveSoft(a.key); }
@@ -185,7 +188,7 @@ onmessage = async e => {
   switch (m.t) {
     case 'load': try { await load(m); } catch (x) { say('error', { code: x && x.message === 'rom' ? 'absent' : 'load', msg: String(x) }); } break;
     case 'port': openPort(m); break;
-    case 'tick': keys = m.k; tap |= m.tap; if (m.p) { pen = m.p; if (m.pt) penTap = 1; } hz = m.hz; pump(true); break;
+    case 'tick': keys = m.k; tap |= m.tap; if (m.p) { pen = m.p; if (m.pt) penTap = 1; } hz = m.hz; if (fresh(m.at)) pump(true); break;
     case 'back': if (pool.length < 4) pool.push(m.b); break;
     case 'run': if (!running) { running = true; level = 0; levelAt = now(); statAt = 0; produced = reported; order(1); } break;
     case 'pause': running = false; ahead = null; keys = tap = penTap = 0; pen = [0, 0, 0]; order(2); break;
