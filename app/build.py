@@ -2,7 +2,7 @@
 """Assemble Duo Pocket en un seul index.html autonome, plus les petits fichiers d'installation (PWA)."""
 import base64, gzip, hashlib, json, os, re, shutil, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here); src = os.path.join(here, 'src'); out = os.path.join(root, 'docs')  # dossier publie par GitHub Pages
-VERSION = '2.1.1'; ENGINE_ID = 'desmume-1'
+VERSION = '2.1.2'; ENGINE_ID = 'desmume-1'
 rd = lambda p, m='r': open(p, m, **({} if 'b' in m else {'encoding': 'utf-8'})).read()
 S = lambda n: rd(os.path.join(src, n)); b64 = lambda b: base64.b64encode(b).decode()
 gz = lambda b: gzip.compress(b, 9, mtime=0)

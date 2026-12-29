@@ -109,6 +109,7 @@ protected:
 	const VERT *_verts[MAX_CLIPPED_VERTS];
 	size_t _polynum;
 	u8 _textureWrapMode;
+	float _textureScaleS, _textureScaleT;
 	s32 _equalTolerance; // DUO POCKET: margin of the "equal" depth test for the current span
 	
 	Render3DError _SetupTexture(const POLY &thePoly, size_t polyRenderIndex);
@@ -125,6 +126,9 @@ protected:
 	template<bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK> FORCEINLINE void _drawscanline_SSE2(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, edge_fx_fl *pLeft, edge_fx_fl *pRight);
 #endif
 	
+	template<bool SLI, bool ISFRONTFACING> void _drawEdge(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const VERT *a, const VERT *b, const float nearerZ, const float nearerW, const bool isClosed);
+	template<bool SLI, bool ISFRONTFACING> void _drawWireframe(const POLYGON_ATTR polyAttr, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const int vertCount);
+	template<bool SLI, bool ISFRONTFACING> void _drawThin(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const int vertCount);
 	void _SetEqualTolerance(const edge_fx_fl *pLeft, const edge_fx_fl *pRight, const float dzdx, const float dinvwdx, const size_t framebufferHeight);
 	template<int TYPE> FORCEINLINE void _rot_verts();
 	template<bool ISFRONTFACING, int TYPE> void _sort_verts();
@@ -176,6 +180,7 @@ protected:
 	void _UpdateEdgeMarkColorTable(const u16 *edgeMarkColorTable);
 	void _UpdateFogTable(const u8 *fogDensityTable);
 	void _TransformVertices();
+	s32 _GetFlatDepth(const CPoly &poly);
 	void _GetPolygonStates();
 	
 	// Base rendering methods
@@ -192,9 +197,12 @@ public:
 	FragmentAttributesBuffer *_framebufferAttributes;
 	bool isPolyVisible[POLYLIST_SIZE];
 	bool isPolyBackFacing[POLYLIST_SIZE];
+	bool isPolyThin[POLYLIST_SIZE]; // DUO POCKET: at most one pixel thick on screen
+	bool isPolyHiddenDot[POLYLIST_SIZE]; // DUO POCKET: single dot, beyond the distance where the console shows them
 	GFX3D_State *currentRenderState;
 	
 	bool _enableFragmentSamplingHack;
+	bool _isNativePosition; // DUO POCKET: true when drawing at the console's own size
 	
 	SoftRasterizerRenderer();
 	virtual ~SoftRasterizerRenderer();

@@ -25,5 +25,5 @@ Faites pour Duo Pocket en décembre 2026, détaillées dans `engine/duo-pocket.p
 - `cheatSystem.h` : remise à zéro des codes accessible au pont web.
 - `utils/decrypt/decrypt.cpp` : seules les ROM déjà déchiffrées sont acceptées ; aucune clé de console n'est utilisée.
 - `gfx3d.cpp` : les surfaces 3D sont triées par ligne d'écran entière, comme sur la console, et non par position à virgule. C'est ce qui rend visibles les images posées sur une surface, comme les emblèmes des karts. Pas de reflet sur une face tournée dos à la lumière.
-- `rasterize.cpp`, `rasterize.h`, `render3D.h` : marges du test « même profondeur » de la console, seuil de transparence exact, identifiants des surfaces translucides remis à zéro par un pixel opaque, valeurs prises exactement sur chaque pixel.
+- `rasterize.cpp`, `rasterize.h`, `render3D.h` : rendu 3D aligné sur la console, contrôlé avec les scènes de `test/rendu`. Mêmes pixels et mêmes textures en ×1, objets calés sur les couches 2D en ×2, marges du test « même profondeur », ordre des couches très proches, seuil de transparence, opacité sans mélange, identifiants des surfaces translucides, lignes fines continues, surfaces en fil de fer, points lointains.
 - `port.cpp` remplace `main.cpp` du portage d'origine.

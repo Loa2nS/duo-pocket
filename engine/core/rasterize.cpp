@@ -201,7 +201,7 @@ static FORCEINLINE int Ceil28_4( fixed28_4 Value ) {
 
 struct edge_fx_fl {
 	edge_fx_fl() {}
-	edge_fx_fl(int Top, int Bottom, VERT** verts, bool& failure);
+	edge_fx_fl(int Top, int Bottom, VERT** verts, bool& failure, const bool isNative);
 	FORCEINLINE int Step();
 
 	VERT** verts;
@@ -238,7 +238,7 @@ struct edge_fx_fl {
 	void FORCEINLINE doStepExtraInterpolants() { for(int i=0;i<NUM_INTERPOLANTS;i++) interpolants[i].doStepExtra(); }
 };
 
-FORCEINLINE edge_fx_fl::edge_fx_fl(int Top, int Bottom, VERT** verts, bool& failure) {
+FORCEINLINE edge_fx_fl::edge_fx_fl(int Top, int Bottom, VERT** verts, bool& failure, const bool isNative) {
 	this->verts = verts;
 	Y = Ceil28_4((fixed28_4)verts[Top]->y);
 	int YEnd = Ceil28_4((fixed28_4)verts[Bottom]->y);
@@ -254,7 +254,8 @@ FORCEINLINE edge_fx_fl::edge_fx_fl(int Top, int Bottom, VERT** verts, bool& fail
 		long dM = long(verts[Bottom]->x - verts[Top]->x);
 		if (dN != 0)
 		{
-			long InitialNumerator = (long)(dM*16*Y - dM*verts[Top]->y + dN*verts[Top]->x - 1 + dN*16);
+			//DUO POCKET: the console rounds edges down. At the native size, do the same.
+			long InitialNumerator = (long)(dM*16*Y - dM*verts[Top]->y + dN*verts[Top]->x) + ((isNative) ? 0 : (dN*16 - 1));
 			FloorDivMod(InitialNumerator,dN*16,X,ErrorTerm,failure);
 			FloorDivMod(dM*16,dN*16,XStep,Numerator,failure);
 			Denominator = dN*16;
@@ -320,9 +321,17 @@ static FORCEINLINE void alphaBlend(FragmentColor &dst, const FragmentColor src)
 		return;
 	}
 	
-	if (src.a == 31 || dst.a == 0 || !gfx3d.renderState.enableAlphaBlending)
+	if (src.a == 31 || dst.a == 0)
 	{
 		dst = src;
+	}
+	else if (!gfx3d.renderState.enableAlphaBlending)
+	{
+		//DUO POCKET: without blending, only the color is replaced. The pixel stays as solid as it was, otherwise the 2D
+		//layers would show through (shadow under the karts in the kart selection screen of Mario Kart DS).
+		const u8 alpha = max(src.a, dst.a);
+		dst = src;
+		dst.a = alpha;
 	}
 	else
 	{
@@ -364,6 +373,8 @@ Render3DError RasterizerUnit<RENDERER>::_SetupTexture(const POLY &thePoly, size_
 	}
 	
 	this->_textureWrapMode = thePoly.texParam.TextureWrapMode;
+	this->_textureScaleS = (float)theTexture->GetRenderWidth()  / (float)theTexture->GetWidth();
+	this->_textureScaleT = (float)theTexture->GetRenderHeight() / (float)theTexture->GetHeight();
 	
 	theTexture->ResetCacheAge();
 	theTexture->IncreaseCacheUsageCount(1);
@@ -376,20 +387,22 @@ FORCEINLINE FragmentColor RasterizerUnit<RENDERER>::_sample(const float u, const
 {
 	//finally, we can use floor here. but, it is slower than we want.
 	//the best solution is probably to wait until the pipeline is full of fixed point
-	const float fu = u * (float)this->_currentTexture->GetRenderWidth()  / (float)this->_currentTexture->GetWidth();
-	const float fv = v * (float)this->_currentTexture->GetRenderHeight() / (float)this->_currentTexture->GetHeight();
+	//
+	//DUO POCKET: coordinates often fall right on a texel boundary (sprites and text drawn 1:1). A tiny nudge keeps rounding
+	//errors from picking the previous texel, which used to repeat a whole column of the picture.
+	const float nudge = 1.0f / 512.0f;
 	s32 iu = 0;
 	s32 iv = 0;
 	
 	if (!this->_softRender->_enableFragmentSamplingHack)
 	{
-		iu = s32floor(fu);
-		iv = s32floor(fv);
+		iu = s32floor((u + nudge) * this->_textureScaleS);
+		iv = s32floor((v + nudge) * this->_textureScaleT);
 	}
 	else
 	{
-		iu = this->_round_s(fu);
-		iv = this->_round_s(fv);
+		iu = this->_round_s(u * this->_textureScaleS);
+		iv = this->_round_s(v * this->_textureScaleT);
 	}
 	
 	const u32 *textureData = this->_currentTexture->GetRenderData();
@@ -988,7 +1001,7 @@ FORCEINLINE void RasterizerUnit<RENDERER>::_drawscanline_SSE2(const POLYGON_ATTR
 	//instead, so that coplanar surfaces get the same depth whatever their outline is.
 	float exactWidth = (float)width;
 	float leftPrestep = 0.0f;
-	if (pRight->X > XStart)
+	if ((pRight->X > XStart) && !this->_softRender->_isNativePosition)
 	{
 		leftPrestep = 1.0f - ((float)(pLeft->ErrorTerm + 1) / (float)pLeft->Denominator);
 		exactWidth += leftPrestep - (1.0f - ((float)(pRight->ErrorTerm + 1) / (float)pRight->Denominator));
@@ -1252,6 +1265,7 @@ void RasterizerUnit<RENDERER>::_shape_engine(const POLYGON_ATTR polyAttr, const 
 	//for the counter we're decrementing.
 	int lv = type, rv = 0;
 
+	const bool isNative = this->_softRender->_isNativePosition;
 	edge_fx_fl left, right;
 	bool step_left = true, step_right = true;
 	for (;;)
@@ -1260,8 +1274,8 @@ void RasterizerUnit<RENDERER>::_shape_engine(const POLYGON_ATTR polyAttr, const 
 		//so that they can be continued on down the shape
 		assert(rv != type);
 		int _lv = (lv == type) ? 0 : lv; //make sure that we ask for vert 0 when the variable contains the starting value
-		if (step_left) left = edge_fx_fl(_lv,lv-1,(VERT**)&this->_verts, failure);
-		if (step_right) right = edge_fx_fl(rv,rv+1,(VERT**)&this->_verts, failure);
+		if (step_left) left = edge_fx_fl(_lv,lv-1,(VERT**)&this->_verts, failure, isNative);
+		if (step_right) right = edge_fx_fl(rv,rv+1,(VERT**)&this->_verts, failure, isNative);
 		step_left = step_right = false;
 
 		//handle a failure in the edge setup due to nutty polys
@@ -1286,6 +1300,133 @@ void RasterizerUnit<RENDERER>::_shape_engine(const POLYGON_ATTR polyAttr, const 
 		//this is our completion condition: when our stepped edges meet in the middle
 		if (lv <= rv+1) break;
 	}
+}
+
+//DUO POCKET: draws the line between two vertices, one pixel thick. "nearer" brings it towards the viewer.
+template<bool RENDERER> template<bool SLI, bool ISFRONTFACING>
+void RasterizerUnit<RENDERER>::_drawEdge(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const VERT *a, const VERT *b, const float nearerZ, const float nearerW, const bool isClosed)
+{
+	const bool isNative = this->_softRender->_isNativePosition;
+	const float offset = (isNative) ? 0.0f : 15.0f;
+	
+	this->_equalTolerance = 2 * ((gfx3d.renderState.wbuffer) ? DEPTH_EQUALS_TEST_TOLERANCE : DEPTH_EQUALS_TEST_TOLERANCE_Z);
+	
+	const float sample = (isNative) ? 0.0f : 0.5f;
+	float x0 = (a->x + offset) / 16.0f, y0 = (a->y + offset) / 16.0f;
+	float x1 = (b->x + offset) / 16.0f, y1 = (b->y + offset) / 16.0f;
+	const bool isWide = fabsf(x1 - x0) >= fabsf(y1 - y0);
+	
+	if ((isWide) ? (x0 > x1) : (y0 > y1))
+	{
+		swap(a, b);
+		swap(x0, x1);
+		swap(y0, y1);
+	}
+	
+	const float start = (isWide) ? x0 : y0;
+	const float length = (isWide) ? (x1 - x0) : (y1 - y0);
+	const s32 first = (s32)floorf(start);
+	const s32 last = max(first, (isClosed) ? (s32)floorf(start + length) : (s32)ceilf(start + length) - 1);
+	const float alpha = (polyAttr.Alpha == 0) ? 1.0f : (float)polyAttr.Alpha / 31.0f;
+	const float invwA = 1.0f / a->w, invwB = 1.0f / b->w;
+	
+	for (s32 i = max(first, 0); i <= min(last, ((isWide) ? framebufferWidth : framebufferHeight) - 1); i++)
+	{
+		const float t = (length > 0.0f) ? min(1.0f, max(0.0f, ((float)i + sample - start) / length)) : 0.0f;
+		const s32 x = (isWide) ? i : (s32)floorf(x0 + (t * (x1 - x0)));
+		const s32 y = (isWide) ? (s32)floorf(y0 + (t * (y1 - y0))) : i;
+		
+		if ( (x < 0) || (x >= framebufferWidth) || (y < 0) || (y >= framebufferHeight) || (SLI && ((y < (s32)this->_SLI_startLine) || (y >= (s32)this->_SLI_endLine))) )
+			continue;
+		
+		const size_t adr = ((size_t)y * framebufferWidth) + x;
+		const float w = max(1.0f / 4096.0f, (1.0f / (invwA + (t * (invwB - invwA)))) - nearerW);
+		const float z = max(0.0f, a->z + (t * (b->z - a->z)) - nearerZ);
+		const float u = a->u + (t * (b->u - a->u));
+		const float v = a->v + (t * (b->v - a->v));
+		const float red   = a->fcolor[0] + (t * (b->fcolor[0] - a->fcolor[0]));
+		const float green = a->fcolor[1] + (t * (b->fcolor[1] - a->fcolor[1]));
+		const float blue  = a->fcolor[2] + (t * (b->fcolor[2] - a->fcolor[2]));
+		
+#ifdef ENABLE_SSE2
+		this->_pixel_SSE2<ISFRONTFACING, false>(polyAttr, isTranslucent, adr, dstColor[adr], _mm_setr_ps(red, green, blue, alpha), u, v, z, w);
+#else
+		this->_pixel<ISFRONTFACING, false>(polyAttr, isTranslucent, adr, dstColor[adr], red, green, blue, u, v, z, w);
+#endif
+	}
+}
+
+//DUO POCKET: wireframe polygons (alpha 0) only show their edges.
+template<bool RENDERER> template<bool SLI, bool ISFRONTFACING>
+void RasterizerUnit<RENDERER>::_drawWireframe(const POLYGON_ATTR polyAttr, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const int vertCount)
+{
+	//An edge must show over the surface it outlines: bring it nearer by one pixel of slope.
+	float nearerZ = 0.0f, nearerW = 0.0f, best = 0.0f;
+	const VERT *v0 = this->_verts[0];
+	
+	for (int j = 1; j + 1 < vertCount; j++)
+	{
+		const VERT *v1 = this->_verts[j], *v2 = this->_verts[j+1];
+		const float ax = (v1->x - v0->x) / 16.0f, ay = (v1->y - v0->y) / 16.0f, bx = (v2->x - v0->x) / 16.0f, by = (v2->y - v0->y) / 16.0f;
+		const float area = (ax * by) - (bx * ay);
+		if (fabsf(area) <= max(best, 0.5f))
+			continue;
+		
+		best = fabsf(area);
+		const float az = v1->z - v0->z, bz = v2->z - v0->z, aw = v1->w - v0->w, bw = v2->w - v0->w;
+		nearerZ = (fabsf((az * by) - (bz * ay)) + fabsf((bz * ax) - (az * bx))) / best;
+		nearerW = (fabsf((aw * by) - (bw * ay)) + fabsf((bw * ax) - (aw * bx))) / best;
+	}
+	
+	nearerZ = min(nearerZ, 1.0f / 256.0f) + (1.0f / 4194304.0f);
+	nearerW = min(nearerW, v0->w / 64.0f) + (1.0f / 4096.0f);
+	
+	for (int j = 0; j < vertCount; j++)
+	{
+		this->_drawEdge<SLI, ISFRONTFACING>(polyAttr, false, dstColor, framebufferWidth, framebufferHeight, this->_verts[j], this->_verts[(j + 1 < vertCount) ? j + 1 : 0], nearerZ, nearerW, true);
+	}
+}
+
+//DUO POCKET: a polygon at most one pixel thick can miss every pixel. Draw its long edge, on the left side, where the console fills.
+template<bool RENDERER> template<bool SLI, bool ISFRONTFACING>
+void RasterizerUnit<RENDERER>::_drawThin(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const int vertCount)
+{
+	const VERT *a = this->_verts[0], *b = this->_verts[1];
+	float longest = -1.0f, side = 0.0f;
+	
+	for (int j = 0; j < vertCount; j++)
+	{
+		const VERT *v0 = this->_verts[j], *v1 = this->_verts[(j + 1 < vertCount) ? j + 1 : 0];
+		const float dx = v1->x - v0->x, dy = v1->y - v0->y, length = (dx * dx) + (dy * dy);
+		
+		if (length > longest)
+		{
+			longest = length;
+			a = v0;
+			b = v1;
+		}
+	}
+	
+	//normal of the long edge, pointing right (or down, when the edge is horizontal)
+	const float ex = b->x - a->x, ey = b->y - a->y;
+	const float nx = fabsf(ey), ny = (ey == 0.0f) ? 1.0f : ((ey > 0.0f) ? -ex : ex);
+	side = ((a->x + b->x) * nx) + ((a->y + b->y) * ny);
+	
+	for (int j = 0; j < vertCount; j++)
+	{
+		const VERT *v0 = this->_verts[j], *v1 = this->_verts[(j + 1 < vertCount) ? j + 1 : 0];
+		const float dx = v1->x - v0->x, dy = v1->y - v0->y;
+		const float position = ((v0->x + v1->x) * nx) + ((v0->y + v1->y) * ny);
+		
+		if ( (((dx * dx) + (dy * dy)) >= (longest * 0.5f)) && (position < side) )
+		{
+			side = position;
+			a = v0;
+			b = v1;
+		}
+	}
+	
+	this->_drawEdge<SLI, ISFRONTFACING>(polyAttr, isTranslucent, dstColor, framebufferWidth, framebufferHeight, a, b, 0.0f, 0.0f, false);
 }
 
 template<bool RENDERER>
@@ -1333,7 +1474,7 @@ FORCEINLINE void RasterizerUnit<RENDERER>::Render()
 		const CPoly &clippedPoly = this->_softRender->GetClippedPolyByIndex(i);
 		const POLY &thePoly = *clippedPoly.poly;
 		const int vertCount = clippedPoly.type;
-		const bool useLineHack = USELINEHACK && (thePoly.vtxFormat & 4);
+		const bool useLineHack = USELINEHACK && (thePoly.vtxFormat & 4) && (!RENDERER || !this->_softRender->isPolyThin[i] || (thePoly.attribute.Mode == POLYGON_MODE_SHADOW));
 		
 		polyAttr = thePoly.attribute;
 		const bool isTranslucent = thePoly.isTranslucent();
@@ -1349,6 +1490,27 @@ FORCEINLINE void RasterizerUnit<RENDERER>::Render()
 			this->_verts[j] = &clippedPoly.clipVerts[j];
 		for (size_t j = vertCount; j < MAX_CLIPPED_VERTS; j++)
 			this->_verts[j] = NULL;
+		
+		if (RENDERER && (polyAttr.Mode != POLYGON_MODE_SHADOW))
+		{
+			if (polyAttr.Alpha == 0)
+			{
+				if (this->_softRender->isPolyBackFacing[i])
+					this->_drawWireframe<SLI, false>(polyAttr, dstColor, (s32)dstWidth, (s32)dstHeight, vertCount);
+				else
+					this->_drawWireframe<SLI, true>(polyAttr, dstColor, (s32)dstWidth, (s32)dstHeight, vertCount);
+				
+				continue;
+			}
+			
+			if (this->_softRender->isPolyThin[i])
+			{
+				if (this->_softRender->isPolyBackFacing[i])
+					this->_drawThin<SLI, false>(polyAttr, isTranslucent, dstColor, (s32)dstWidth, (s32)dstHeight, vertCount);
+				else
+					this->_drawThin<SLI, true>(polyAttr, isTranslucent, dstColor, (s32)dstWidth, (s32)dstHeight, vertCount);
+			}
+		}
 		
 		if (!this->_softRender->isPolyBackFacing[i])
 		{
@@ -1915,11 +2077,33 @@ void SoftRasterizerRenderer::_TransformVertices()
 	const float wScalar = (float)this->_framebufferWidth  / (float)GPU_FRAMEBUFFER_NATIVE_WIDTH;
 	const float hScalar = (float)this->_framebufferHeight / (float)GPU_FRAMEBUFFER_NATIVE_HEIGHT;
 	
+	const u32 dotDepth = T1ReadWord(MMU.ARM9_REG, 0x610) & 0x7FFF; // zero until the game sets it
+	const float dotLimit = (dotDepth != 0) ? (float)((dotDepth * 0x200) + 0x1FF) / 4096.0f : 0.0f;
+	
 	//viewport transforms
 	for (size_t i = 0; i < this->_clippedPolyCount; i++)
 	{
 		CPoly &poly = this->_clippedPolyList[i];
-		for (size_t j = 0; j < poly.type; j++)
+		const size_t vtxCount = (size_t)poly.type;
+		
+		VIEWPORT viewport;
+		viewport.decode(poly.poly->viewport);
+		
+		// The maximum viewport y-value is 191. Values above 191 need to wrap
+		// around and go negative.
+		//
+		// Test case: The Homie Rollerz character select screen sets the y-value
+		// to 253, which then wraps around to -2.
+		const s32 viewTop = 192 - (s32)viewport.height - ((viewport.y > 191) ? ((s32)viewport.y - 0xFF) : (s32)viewport.y);
+		
+		float px[MAX_CLIPPED_VERTS];
+		float py[MAX_CLIPPED_VERTS];
+		
+		//DUO POCKET: polygons facing the screen (sprites, interface layers) have one single depth. Give it the steps of the
+		//console, on which layers closer than one step are tied and the first one drawn stays.
+		s32 flatDepth = this->_GetFlatDepth(poly);
+		
+		for (size_t j = 0; j < vtxCount; j++)
 		{
 			VERT &vert = poly.clipVerts[j];
 			
@@ -1931,49 +2115,118 @@ void SoftRasterizerRenderer::_TransformVertices()
 			// Test case: Dance scenes in Princess Debut can generate undefined vertices
 			// when the -ffast-math option (relaxed IEEE754 compliance) is used.
 			const float vertw = (vert.coord[3] != 0.0f) ? vert.coord[3] : 0.00000001f;
+			const float depthw = ((flatDepth >= 0) && gfx3d.renderState.wbuffer) ? (float)flatDepth / 4096.0f : vertw;
+			const float invw = 1.0f / vertw;
+			const float invDepthw = 1.0f / depthw;
 			
-			//homogeneous divide
-			vert.coord[0] = (vert.coord[0]+vertw) / (2*vertw);
-			vert.coord[1] = (vert.coord[1]+vertw) / (2*vertw);
-			vert.coord[2] = (vert.coord[2]+vertw) / (2*vertw);
-			vert.texcoord[0] /= vertw;
-			vert.texcoord[1] /= vertw;
-			
-			//CONSIDER: do we need to guarantee that these are in bounds? perhaps not.
-			//vert.coord[0] = max(0.0f,min(1.0f,vert.coord[0]));
-			//vert.coord[1] = max(0.0f,min(1.0f,vert.coord[1]));
-			//vert.coord[2] = max(0.0f,min(1.0f,vert.coord[2]));
-			
-			//perspective-correct the colors
-			vert.fcolor[0] /= vertw;
-			vert.fcolor[1] /= vertw;
-			vert.fcolor[2] /= vertw;
-			
-			//viewport transformation
-			VIEWPORT viewport;
-			viewport.decode(poly.poly->viewport);
-			vert.coord[0] *= viewport.width;
-			vert.coord[0] += viewport.x;
-			
-			// The maximum viewport y-value is 191. Values above 191 need to wrap
-			// around and go negative.
-			//
-			// Test case: The Homie Rollerz character select screen sets the y-value
-			// to 253, which then wraps around to -2.
-			vert.coord[1] *= viewport.height;
-			vert.coord[1] += (viewport.y > 191) ? (viewport.y - 0xFF) : viewport.y;
-			vert.coord[1] = 192 - vert.coord[1];
-
-			vert.coord[0] *= wScalar;
-			vert.coord[1] *= hScalar;
+			//screen position in console pixels, from the top left corner
+			px[j] = ((vert.coord[0] + vertw) * 0.5f * invw * (float)viewport.width) + (float)viewport.x;
+			py[j] = ((vertw - vert.coord[1]) * 0.5f * invw * (float)viewport.height) + (float)viewTop;
 			
 			//here is a hack which needs to be removed.
 			//at some point our shape engine needs these to be converted to "fixed point"
 			//which is currently just a float
-			vert.coord[0] = (float)iround(16.0f * vert.coord[0]);
-			vert.coord[1] = (float)iround(16.0f * vert.coord[1]);
+			if (this->_isNativePosition)
+			{
+				//DUO POCKET: at the native size, use the very same whole pixels as the console.
+				const s64 fw = max<s64>(1, (s64)floorf((vertw * 4096.0f) + 0.5f));
+				const s64 fx = (s64)floorf((vert.coord[0] * 4096.0f) + 0.5f);
+				const s64 fy = (s64)floorf((vert.coord[1] * 4096.0f) + 0.5f);
+				vert.coord[0] = (float)(16 * ((s32)(((fx + fw) * (s64)viewport.width) / (2 * fw)) + (s32)viewport.x));
+				vert.coord[1] = (float)(16 * ((s32)(((fw - fy) * (s64)viewport.height) / (2 * fw)) + viewTop));
+			}
+			else
+			{
+				//DUO POCKET: at higher sizes, keep the fraction. The rasterizer rounds up where the console rounds down:
+				//moving everything by 15/16 pixel makes both agree, so that 3D objects line up with the 2D layers.
+				//Clipping keeps vertices inside the viewport: do not let a rounding error push them out.
+				const float left = (float)viewport.x, top = (float)viewTop;
+				vert.coord[0] = floorf(16.0f * wScalar * min(max(px[j], left), left + (float)viewport.width)) - 15.0f;
+				vert.coord[1] = floorf(16.0f * hScalar * min(max(py[j], top), top + (float)viewport.height)) - 15.0f;
+			}
+			
+			vert.coord[2] = ((flatDepth >= 0) && !gfx3d.renderState.wbuffer) ? (float)flatDepth / 16777216.0f : (vert.coord[2] + vertw) * 0.5f * invw;
+			vert.coord[3] = depthw;
+			
+			//perspective-correct the texture coordinates and the colors
+			vert.texcoord[0] *= invDepthw;
+			vert.texcoord[1] *= invDepthw;
+			vert.fcolor[0] *= invDepthw;
+			vert.fcolor[1] *= invDepthw;
+			vert.fcolor[2] *= invDepthw;
+		}
+		
+		//DUO POCKET: the facing comes from the precise positions, as thin polygons may collapse once rounded.
+		// we have to support somewhat non-convex polygons (see NSMB world map 1st screen).
+		// this version should handle those cases better.
+		float facing = 0.0f;
+		for (size_t j = 1; j + 1 < vtxCount; j++)
+		{
+			facing += ((py[j+1] - py[0]) + (py[j] - py[0])) * (px[j+1] - px[j]);
+		}
+		facing += (py[1] - py[0]) * (px[1] - px[0]);
+		facing += (py[vtxCount-1] - py[0]) * (px[0] - px[vtxCount-1]);
+		
+		this->isPolyBackFacing[i] = (facing < 0);
+		
+		//DUO POCKET: the console always draws at least one pixel per line. Polygons at most one pixel thick need it here too.
+		float longest = 0.0f;
+		for (size_t j = 0; j < vtxCount; j++)
+		{
+			const size_t k = (j + 1 < vtxCount) ? j + 1 : 0;
+			longest = max(longest, ((px[k] - px[j]) * (px[k] - px[j])) + ((py[k] - py[j]) * (py[k] - py[j])));
+		}
+		this->isPolyThin[i] = (facing * facing * hScalar * hScalar) <= (4.0f * longest);
+		
+		//Polygons reduced to one single dot are hidden beyond the distance set by the game, unless they ask to be kept.
+		this->isPolyHiddenDot[i] = false;
+		if (this->isPolyThin[i] && (dotLimit > 0.0f) && !(poly.poly->attribute.value & (1 << 13)))
+		{
+			bool isHidden = true;
+			for (size_t j = 0; (j < vtxCount) && isHidden; j++)
+			{
+				isHidden = (floorf(px[j]) == floorf(px[0])) && (floorf(py[j]) == floorf(py[0])) && (poly.clipVerts[j].coord[3] > dotLimit);
+			}
+			this->isPolyHiddenDot[i] = isHidden;
 		}
 	}
+}
+
+//DUO POCKET: returns the depth of a polygon whose vertices all have the same one, as the console would store it, or -1.
+s32 SoftRasterizerRenderer::_GetFlatDepth(const CPoly &poly)
+{
+	s64 depth = -1;
+	
+	for (size_t j = 0; j < (size_t)poly.type; j++)
+	{
+		const VERT &vert = poly.clipVerts[j];
+		const s64 fw = (s64)floorf((vert.coord[3] * 4096.0f) + 0.5f);
+		s64 d = fw;
+		
+		if (fw <= 0)
+			return -1;
+		
+		if (gfx3d.renderState.wbuffer)
+		{
+			//16 significant bits are kept, by groups of 4
+			s32 bits = 16;
+			while (fw >> bits)
+				bits += 4;
+			d = (fw >> (bits - 16)) << (bits - 16);
+		}
+		else
+		{
+			const s64 fz = (s64)floorf((vert.coord[2] * 4096.0f) + 0.5f);
+			d = min<s64>(max<s64>(((fz * 0x4000) / fw) + 0x3FFF, 0), 0x7FFF) * 0x200;
+		}
+		
+		if ((j > 0) && (d != depth))
+			return -1;
+		
+		depth = d;
+	}
+	
+	return (depth > 0xFFFFFF) ? -1 : (s32)depth;
 }
 
 void SoftRasterizerRenderer::_GetPolygonStates()
@@ -1986,37 +2239,13 @@ void SoftRasterizerRenderer::_GetPolygonStates()
 	
 	for (size_t i = 0; i < this->_clippedPolyCount; i++)
 	{
-		const CPoly &clippedPoly = this->_clippedPolyList[i];
-		const POLY &thePoly = *clippedPoly.poly;
-		const PolygonType polyType = clippedPoly.type;
-		const VERT *vert = &clippedPoly.clipVerts[0];
-		const u8 cullingMode = thePoly.attribute.SurfaceCullingMode;
+		const u8 cullingMode = this->_clippedPolyList[i].poly->attribute.SurfaceCullingMode;
 		
 		//HACK: backface culling
 		//this should be moved to gfx3d, but first we need to redo the way the lists are built
 		//because it is too convoluted right now.
 		//(must we throw out verts if a poly gets backface culled? if not, then it might be easier)
-		
-		//an older approach
-		//(not good enough for quads and other shapes)
-		//float ab[2], ac[2]; Vector2Copy(ab, verts[1].coord); Vector2Copy(ac, verts[2].coord); Vector2Subtract(ab, verts[0].coord);
-		//Vector2Subtract(ac, verts[0].coord); float cross = Vector2Cross(ab, ac); polyAttr.backfacing = (cross>0);
-		
-		//a better approach
-		// we have to support somewhat non-convex polygons (see NSMB world map 1st screen).
-		// this version should handle those cases better.
-		const size_t n = polyType - 1;
-		float facing = (vert[0].y + vert[n].y) * (vert[0].x - vert[n].x) +
-		               (vert[1].y + vert[0].y) * (vert[1].x - vert[0].x) +
-		               (vert[2].y + vert[1].y) * (vert[2].x - vert[1].x);
-		
-		for (size_t j = 2; j < n; j++)
-		{
-			facing += (vert[j+1].y + vert[j].y) * (vert[j+1].x - vert[j].x);
-		}
-		
-		this->isPolyBackFacing[i] = (facing < 0);
-		this->isPolyVisible[i] = visibleFunction[this->isPolyBackFacing[i]][cullingMode];
+		this->isPolyVisible[i] = visibleFunction[this->isPolyBackFacing[i]][cullingMode] && !this->isPolyHiddenDot[i];
 	}
 }
 
@@ -2057,6 +2286,8 @@ Render3DError SoftRasterizerRenderer::BeginRender(const GFX3D &engine)
 	{
 		this->_task[i].finish();
 	}
+	
+	this->_isNativePosition = (this->_framebufferWidth == GPU_FRAMEBUFFER_NATIVE_WIDTH) && (this->_framebufferHeight == GPU_FRAMEBUFFER_NATIVE_HEIGHT);
 	
 	// Keep the current render states for later use
 	this->currentRenderState = (GFX3D_State *)&engine.renderState;

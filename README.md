@@ -86,6 +86,7 @@ Dans le stockage du navigateur ou de l'app installée, sur chaque appareil. L'ap
 | `archive/` | Lecture des archives : libarchive et liblzma. |
 | `art/`, `fonts/` | Fonds, dont la boucle vidéo, icônes, démo, polices. |
 | `test/` | Tests automatiques, dont une synchronisation à deux appareils contre un faux GitHub. |
+| `test/rendu/` | Banc d'essai du rendu 3D : 200 scènes sur cartouche de test (`scenes.py`), rejouées dans le moteur (`moteurs.mjs`) et comparées à une référence (`compare.py`). |
 
 ```sh
 python3 app/build.py                        # assemble docs/ et dist/Duo Pocket.html

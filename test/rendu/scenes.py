@@ -53,9 +53,9 @@ def globe(s, r=1.3, n=10, m=7, coul=None, normale=True, uv=(32, 32), pos=(0, 0, 
         for i in range(n + 1):
             for k in (j, j + 1):
                 x, y, z = P(i, k)
-                if coul is not None: s.r(0x480, coul)
                 s.r(0x488, (int(i * uv[0] * 16 / n) & 0xffff) | (int(k * uv[1] * 16 / m) & 0xffff) << 16)
                 if normale: s.r(0x484, norm(x, y, z))
+                if coul is not None: s.r(0x480, coul)   # apres la normale, qui recalcule la couleur
                 X, Y, Z = (int(round(v * 4096)) & 0xffff for v in (x + pos[0], y + pos[1], z + pos[2])); s.r(0x48c, X | Y << 16, Z)
         s.r(0x504, 0)
 MT = {'ident': ident(), 'ech': ech(.5, 2, 1), 'rot': mul(rot('z', 30), trans(4, 2, 0)), 'neg': mul(ech(-1, 1, 1), trans(32, 0, 0))}
@@ -165,4 +165,21 @@ for mode in (0, 3, 6):
 # ---- fil de fer
 s = scene(); s.vue(mul(mul(rot('y', 30), rot('x', 20)), trans(0, 0, -6))); s.attr(alpha=0, idp=2); cube(s, 0, 0, 0, 1.1); ecrire('filaire_cube', s)
 s = scene(); s.attr(idp=1); s.faces(1, carre(-.5, 0, .8, GR)); s.attr(alpha=0, idp=2); s.faces(1, carre(0, 0, 1.2, VE)); t = s.texture(32, 32, 3, FMT[3][1](32, 32), PAL[:16]); s.tex(t); s.faces(0, [(-1, -1.2, .2, BL, 0, 32), (1.2, -1, .2, BL, 32, 32), (.3, 1.3, .2, BL, 16, 0)]); ecrire('filaire_devant', s)
+# ---- superposition de la 3D sur la 2D : fond transparent, melange 3D actif ou non, melanges et fondus 2D
+def pose(s):
+    s.attr(idp=1); s.tex(); s.faces(1, carre(-1, .7, .6, RO)); s.attr(idp=2, alpha=16); s.faces(1, carre(-.4, .3, .7, VE)); s.attr(idp=3, alpha=5); s.faces(1, carre(.9, .6, .6, BL))
+    s.attr(idp=4, alpha=20); s.faces(1, [(-1.8, -.4, .1, BU), (1.8, -.4, .1, BU), (1.8, -1.6, .1, BU), (-1.8, -1.6, .1, BU)][::-1]); s.attr(idp=5); s.faces(1, carre(.2, -1, .45, JA, z=.2)); s.attr(idp=6, alpha=13); s.faces(1, carre(.8, -1, .5, 0, z=.4)); s.faces(1, carre(-1.1, -1, .4, 0, z=.4))
+for n, (d3, bld, al, y) in {'melange': (9, 0x3f00, 0, 0), 'sans_melange': (1, 0x3f00, 0, 0), 'eva': (9, 0x2041, 0x0a06, 0), 'eva_sans': (1, 0x2041, 0x0a06, 0), 'clair': (9, 0x3f81, 0, 7), 'sombre': (9, 0x3fc1, 0, 7), 'rien': (9, 0, 0, 0)}.items():
+    for ca in (0, 12, 31): s = scene(d3=d3, clair=rgb(3, 4, 8) | ca << 16 | 63 << 24, fond=rgb(8, 26, 14)); s.avant(0x50, bld, True); s.avant(0x52, al, True); s.avant(0x54, y, True); pose(s); ecrire(f'pose_{n}_{ca}', s)
+for n, d3 in (('melange', 9), ('sans', 1)):
+    for alpha in (31, 20):
+        s = scene(w=True, d3=d3, clair=rgb(3, 4, 8) | 63 << 24, fond=rgb(8, 26, 14)); s.avant(0x50, 0x3f00, True); s.vue(mul(rot('x', 28), trans(0, 0, -7))); s.attr(idp=2, alpha=alpha, profT=1); s.tex(); s.faces(1, [(-2.5, -.8, 2, BU), (2.5, -.8, 2, BU), (2.5, -.8, -2.5, BU), (-2.5, -.8, -2.5, BU)])
+        for f_, i_ in ((1, 0), (2, 3)): s.attr(mode=3, alpha=13, face=f_, idp=i_); cube(s, 0, -.8, .3, 1, 0, .3)
+        s.attr(idp=3); cube(s, 0, .3, 0, .5); ecrire(f'ombre_socle_{n}_{alpha}', s)
+# ---- surfaces reduites a un point : cachees au-dela d'une distance, sauf demande contraire
+for n, (lim, bit) in {'defaut': (None, 0), 'proche': (0x30, 0), 'proche_garde': (0x30, 1), 'loin': (0x7fff, 0)}.items():
+    s = scene(d=0); s.vue(ech(4, 4, 4))   # les sommets ne depassent pas 8
+    if lim is not None: s.avant(0x610, lim, True)
+    for k in range(40): z = -1 - k * .125; s.r(0x4a4, 0xc0 | bit << 13 | 31 << 16 | 1 << 24); x = (k % 8 - 3.5) * .11 * -z; y = (k // 8 - 2) * .11 * -z; s.faces(0, [(x, y, z, [RO, VE, JA, BL][k % 4]), (x + .003, y, z, BL), (x, y + .003, z, BL)])
+    ecrire(f'points_{n}', s)
 print(len(FAITES), 'scenes')
