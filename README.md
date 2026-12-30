@@ -111,6 +111,16 @@ npm test                                    # essai complet, mise à jour compri
 npm run mac                                 # ou npm run win : construit dans desktop/sortie/
 ```
 
+## Préprod
+
+Une version d'essai, à part : https://loa2ns.github.io/duo-pocket/preprod/
+
+- Le code à essayer vit dans la branche `preprod`. La branche `main` reste la version utilisée.
+- `app/preprod.sh "ce qui change"` la met en ligne (augmenter d'abord `NUMERO` dans `app/build.py`). Le script n'écrit que dans `docs/preprod` et s'arrête si un autre fichier devait changer.
+- La préprod a sa propre bibliothèque, ses propres sauvegardes et son propre cache. Elle refuse le dépôt des vraies sauvegardes. L'assemblage s'arrête si le code utilise un stockage partagé avec la version utilisée (`A_PART` et `etanche` dans `app/build.py`).
+- `test/preprod.sh` ouvre les deux versions dans le même navigateur et vérifie qu'elles ne se touchent pas.
+- Essai validé : fusionner `preprod` dans `main`, augmenter `VERSION`, `python3 app/build.py`, publier.
+
 ## Licence
 
 Duo Pocket est distribué sous licence GPL-2.0 ou ultérieure, celle de son moteur. Les composants et leurs licences sont listés dans [NOTICES.md](NOTICES.md).
