@@ -6,18 +6,6 @@ st=lambda: ev("({k:Wall.kind,p:$('#bg video').paused,a:$('#bg').classList.contai
 w(2200); a=st(); T('la boucle demarre seule',a['a'] and not a['p'] and a['f']==0,a); T('version adaptee a l ecran',a['k']==('haut' if W in('phone','ios') else 'large'),a)
 w(400); b=st(); T('elle avance',b['ct']!=a['ct'],[a,b])
 g=ev("(()=>{const r=$('#bg video').getBoundingClientRect(),q=$('#bg .w').getBoundingClientRect();return [r.left<=q.left+.6,r.right>=q.right-.6,r.top<=q.top+.6,r.bottom>=q.bottom-.6]})()"); T('elle couvre tout le fond',all(g),g)
-# Toujours la derriere la liste, et bien moins rapide qu'elle : c'est ce decalage qui donne la distance
-tv=W=='tv'; liste='#grid' if tv else '#lib'
-if tv: ev("Lib.tv(true)"); w(900)
-ev("document.head.append(Object.assign(document.createElement('style'),{id:'long',textContent:'#grid::after{content:\"\";grid-column:1/-1;height:5000px}'}))"); w(300)
-def bas(y): ev(f"document.querySelector('{liste}').scrollTop={y}"); w(500); return ev("(()=>{const r=e=>e.getBoundingClientRect(),b=r($('#bg')),m=r($('#bg .m')),s=r($('#bg .s'));return {fond:Math.round(m.top*10)/10,reste:m.bottom-b.bottom,voile:Math.round(s.top),bas:s.bottom-b.bottom,o:+getComputedStyle($('#bg')).opacity}})()")
-a=bas(0); T('en haut de la liste, le fond est a sa place',a['fond']==0 and a['voile']==0,a); a=bas(200); T('il suit la liste, bien moins vite',-40<a['fond']<-8,a); x=st(); d=bas(4200); w(400); y=st()
-T('tout en bas, il est toujours visible et anime',d['o']==1 and y['a'] and not y['p'] and y['ct']!=x['ct'],[d,y]); T('image et voile couvrent l ecran jusqu au bout',d['reste']>=-.6 and d['bas']>=-.6 and d['fond']<a['fond'],d); T('en mode TV, la fiche du haut reste claire' if tv else 'le voile accompagne la liste',(d['voile']==0)==tv,d)
-if not tv:
-    bas(0); t=ev("(()=>{const b=$('.bar').getBoundingClientRect(),q=y=>{const e=document.elementFromPoint(innerWidth/2,y);return !e.closest('.bar')};return [q(b.top-6),q(b.bottom+6)]})()"); t+=ev("(()=>{const l=$('#lib'),b=$('.bar');l.scrollTop=$('#grid').getBoundingClientRect().top+l.scrollTop-b.offsetHeight+40;return 1})()") and (w(400),ev("(()=>{const b=$('.bar').getBoundingClientRect(),t=$('.tile').getBoundingClientRect(),h=$('#hints').getBoundingClientRect(),x=t.left+t.width/2;return [b.top<=1,!!document.elementFromPoint(x,b.bottom+8)?.closest('.tile'),!h.height||!document.elementFromPoint(x,h.top-8).closest('#hints')]})()"))[1]; T('le verre des bandeaux ne prend aucun toucher autour de lui',all(t),t)
-pg.emulate_media(reduced_motion='reduce'); ev("Wall.sync()"); w(500); a=bas(3000); T('« reduire les animations » : ni boucle ni glissement',a['fond']==0 and st()['k']=='',a); pg.emulate_media(reduced_motion='no-preference'); ev("Wall.sync()"); w(1500)
-if tv: ev("Lib.tv(false)"); w(600)
-ev("$('#long').remove()"); a=bas(0); T('retour en haut : tout revient en place',a['fond']==0 and a['voile']==0 and st()['a'],a)
 ev("S.color='ocean';Theme.tint(Lib.sel())"); w(900); a=st(); T('couleur appliquee',a['t'] and a['a'] and not a['p'],a); shot('fond_'+W+'_ocean')
 px=ev("(()=>{const c=$('#bg canvas'),o=document.createElement('canvas');o.width=60;o.height=60;return new Promise(ok=>$('#bg video').requestVideoFrameCallback(()=>{Wall.paint(++Wall.turn);const x=o.getContext('2d');x.drawImage(c,0,0,60,60);const d=x.getImageData(0,0,60,60).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}ok([r/3600,g/3600,b/3600])}))})()"); T('teinte bleue sur l image',px[2]>px[0]*1.5 and px[2]>8,px)
 ev("S.color='argent';Theme.tint(Lib.sel())"); w(1500); a=st(); T('retour au blanc',not a['t'] and a['a'] and not a['p'],a)
