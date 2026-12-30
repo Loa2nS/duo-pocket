@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Duo Preprod">
 <meta name="format-detection" content="telephone=no">
-<meta name="build" content="03fea7ec3644">
+<meta name="build" content="e9afda88e535">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -28,27 +28,14 @@ button,input,select{font:inherit;color:inherit;border:0;background:none;border-r
 [hidden]{display:none!important}.ic{display:inline-flex;flex:none}.ic svg{display:block}
 :focus{outline:none}:focus-visible{outline:2.5px solid #fff;outline-offset:3px}body.pad :focus{outline:3px solid #fff;outline-offset:4px}body:not(.pad) .sheet button:focus:not(:focus-visible){outline:none}
 #app{position:absolute;inset:0 0 auto;height:var(--H);overflow:hidden}
+/* Fond */
 .bureau{--st:32px}.bureau.mac{--st:28px}.bureau.plein{--st:0px}.barre{position:fixed;inset:0 0 auto;height:var(--st);z-index:99;-webkit-app-region:drag}
-/* Fond : l'image animee reste derriere toute la bibliotheque.
-   .m porte l'image, plus haute que l'ecran, et remonte lentement quand la liste defile ; .s est le voile attache a la liste ; .h adoucit le bord haut. */
-#bg{position:absolute;inset:0;overflow:hidden;pointer-events:none;--a:.5;--z0:calc(var(--H)*.2);--z1:min(calc(var(--H)*.64),600px)}
+#bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #bg i{position:absolute;inset:0;transition:opacity .5s}
-#bg .m{position:absolute;inset:0 0 auto;height:110%;background:var(--bg);will-change:transform}
-/* La couleur est melangee dans le calque de l'image lui-meme : un calque de teinte separe devient opaque dans Safari quand le fond bouge. */
-#bg .w{background:var(--wave) 74% 30%/cover no-repeat var(--tint);background-blend-mode:multiply;transition:opacity .5s,background-color .6s}#bg .w b{display:none}
-#bg .v{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .9s}#bg.anime .v{opacity:1}#bg.anime .w{opacity:0;transition:opacity .3s .9s}#bg .v>*{position:absolute;display:block;max-width:none;pointer-events:none}#bg .v canvas{inset:0;width:100%;height:100%;display:none}#bg.teinte .v canvas{display:block}#bg.teinte .v video{opacity:.01}#bg video::-webkit-media-controls,#bg video::-webkit-media-controls-start-playback-button{display:none!important}
-/* Le voile assombrit aussi l'image de 8 % partout : la meme chose par la transparence de la video couterait un calcul de plus a chaque image. */
-#bg .s{inset:0 0 auto;height:calc(100% + var(--z1));background:linear-gradient(180deg,rgba(12,13,15,.08) var(--z0),rgba(12,13,15,calc(.08 + .92*var(--a))) calc(var(--z0) + (var(--z1) - var(--z0))*var(--a)));will-change:transform}
-#bg .h{inset:0 0 auto;height:110px;background:linear-gradient(180deg,rgba(12,13,15,.62),rgba(12,13,15,0))}
-/* Ecran plus haut que large : la vague traverse l'ecran, repart en miroir, et ainsi de suite jusqu'en bas. Memes mesures que la boucle « haut ». */
-@media (orientation:portrait){
- #bg{--p:max(calc(var(--H)*.66),112vw);--w:calc(var(--p)*var(--r,1.7778))}
- #bg .m{height:calc(var(--p)*1.85185)}#bg .w{background:#000;isolation:isolate}
- #bg .w b{display:block;position:absolute;top:0;left:calc(74% - var(--w)*.74);width:var(--w);height:var(--p);background:var(--wave) 0 0/100% 100% no-repeat var(--tint);background-blend-mode:multiply;transition:background-color .6s;--bas:#000 72%,rgba(0,0,0,.844) 79%,rgba(0,0,0,.5) 86%,rgba(0,0,0,.156) 93%,transparent;-webkit-mask-image:linear-gradient(var(--bas));mask-image:linear-gradient(var(--bas))}
- #bg .w b+b{top:calc(var(--p)*.574074);--haut:transparent,rgba(0,0,0,.156) 7.5%,rgba(0,0,0,.5) 15%,rgba(0,0,0,.844) 22.5%,#000 30%;-webkit-mask-image:linear-gradient(var(--haut),var(--bas));mask-image:linear-gradient(var(--haut),var(--bas));mix-blend-mode:screen}
- #bg .w b+b+b{top:calc(var(--p)*1.148148)}
- #bg .w b:nth-child(2){transform:scaleX(-1);left:calc(26% - var(--w)*.26)}#bg.soie .w b:nth-child(2){left:calc(74% - var(--w)*.449375)}
-}
+#bg .w{inset:0 0 auto;height:min(66vh,620px);background:var(--wave) 74% 22%/cover no-repeat;opacity:.92}
+#bg .t{background:var(--tint);mix-blend-mode:multiply;transition:background .6s}
+#bg .v{position:absolute;inset:0 0 auto;height:min(66vh,620px);overflow:hidden;opacity:0;transition:opacity .9s}#bg.anime .v{opacity:.92}#bg.anime .w{opacity:0;transition:opacity .3s .9s}#bg .v>*{position:absolute;display:block;max-width:none;pointer-events:none}#bg .v canvas{inset:0;width:100%;height:100%;display:none}#bg.teinte .v canvas{display:block}#bg.teinte .v video{opacity:.01}#bg video::-webkit-media-controls,#bg video::-webkit-media-controls-start-playback-button{display:none!important}
+#bg .s{background:linear-gradient(180deg,rgba(12,13,15,.62) 0,rgba(12,13,15,0) 110px),linear-gradient(180deg,rgba(12,13,15,0) 20%,var(--bg) min(64vh,600px))}
 /* Bibliotheque */
 #lib{position:absolute;inset:0;overflow:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(var(--st) + 12px) calc(var(--sr) + 22px) calc(var(--sb) + 34px) calc(var(--sl) + 22px);scrollbar-width:thin;scrollbar-color:#3b3d42 transparent}
 .top{display:flex;align-items:center;gap:14px;height:46px}
@@ -66,11 +53,6 @@ button,input,select{font:inherit;color:inherit;border:0;background:none;border-r
 .play{height:50px;min-width:186px;padding:0 28px 0 22px;border-radius:25px;background:#fff;color:#0d0e10;font-weight:600;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:9px}.play:active{background:var(--acc)}
 .round{width:50px;height:50px;border-radius:50%;background:rgba(40,42,46,.9);border:1px solid rgba(255,255,255,.17);display:inline-grid;place-items:center;flex:none}.round.fav{color:var(--acc)}.round.fav svg path{fill:currentColor}
 .bar{display:flex;align-items:center;gap:6px;margin:26px 0 0;position:sticky;top:calc(-1*(var(--st) + 12px));z-index:5;padding:calc(var(--st) + 4px) 22px 0;margin-inline:-22px;transition:background .2s}.bar.stuck{background:rgba(12,13,15,.94);box-shadow:0 1px 0 rgba(255,255,255,.08)}
-/* Bandeaux en verre fume : le fond s'y devine. Le flou est pose sur un calque plus grand, puis recoupe, car Chrome laisse le bord net. Ce calque deborde : il ne doit jamais recevoir les touchers. */
-@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
- .bar.stuck,#hints{background:none!important}.bar::before,#hints::before{content:"";position:absolute;z-index:-1;inset:-42px;pointer-events:none;background:rgba(12,13,15,.68);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-mask-image:var(--coupe);mask-image:var(--coupe)}
- .bar{--coupe:linear-gradient(#000 calc(100% - 42px),transparent calc(100% - 42px))}.bar::before{opacity:0;transition:opacity .2s}.bar.stuck::before{opacity:1}#hints{--coupe:linear-gradient(transparent 42px,#000 42px)}body.tv .bar::before{display:none}
-}
 .tabs{display:flex;gap:17px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}.tabs::-webkit-scrollbar{display:none}.tabs button{flex:none;height:42px;font-size:15px;font-weight:500;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap}.tabs button b{font-weight:600;font-size:12px;color:var(--dim);margin-left:5px;font-variant-numeric:tabular-nums}.tabs button[aria-selected=true]{color:#fff;font-weight:600;border-color:#fff}.tabs button[aria-selected=true] b{color:var(--acc)}
 .tools{display:flex;flex:none;margin-right:-9px}.tools button{width:38px;height:42px;display:grid;place-items:center}
 .sline{display:flex;align-items:center;justify-content:space-between;color:var(--mut);font-size:13px;padding:13px 0 12px;gap:10px}.sline button{color:var(--mut);display:inline-flex;align-items:center;gap:5px;height:28px}.sline b{color:#fff;font-weight:600}
@@ -78,15 +60,26 @@ button,input,select{font:inherit;color:inherit;border:0;background:none;border-r
 /* Champs de saisie : le repere suit la forme du champ, jamais un cadre a angles droits */
 .find input:focus,.fld:focus{outline:none}.find{transition:border-color .15s}.find:focus-within{border-color:rgba(255,255,255,.4)}.fld:focus{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.42)}body.pad .find input:focus{outline:none}body.pad .find:focus-within{outline:3px solid #fff;outline-offset:3px}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 20px}
-#lib{--ombre:0 3px 8px rgba(0,0,0,.45),0 28px 34px -8px rgba(0,0,0,.8);--halo:0 0 3px rgba(12,13,15,.75),0 1px 9px rgba(12,13,15,.9)}
-.bar:not(.stuck) .tabs,.sline,.tile .n,.tile .d,.empty,#away{text-shadow:var(--halo)}.tile .n,.tile .d{position:relative}
-.tile{position:relative;text-align:left;display:block;min-width:0;border-radius:15px;scroll-margin:130px 0 60px}.tile .pic{position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#17191b;box-shadow:var(--ombre);display:block}.tile img{width:100%;height:100%;object-fit:cover;display:block}.tile .pic::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13)}
-.tile.sel .pic{box-shadow:0 0 0 3px var(--bg),0 0 0 5.500px #fff,var(--ombre)}.tile .n{display:block;font-weight:600;font-size:14.5px;line-height:1.28;margin-top:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile .d{display:flex;align-items:center;gap:5px;font-size:12.5px;color:#b0b5bc;margin-top:2px;white-space:nowrap;overflow:hidden}.tile .d span{overflow:hidden;text-overflow:ellipsis}.tile .d.new{color:#d9b47a}.tile .dot{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:none}
+.tile{position:relative;text-align:left;display:block;min-width:0;border-radius:15px;scroll-margin:130px 0 60px}.tile .pic{position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#17191b;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:block}.tile img{width:100%;height:100%;object-fit:cover;display:block}.tile .pic::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13)}
+.tile.sel .pic{box-shadow:0 0 0 3px var(--bg),0 0 0 5.500px #fff}.tile .n{display:block;font-weight:600;font-size:14.5px;line-height:1.28;margin-top:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile .d{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden}.tile .d span{overflow:hidden;text-overflow:ellipsis}.tile .d.new{color:#c9a46a}.tile .dot{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:none}
 .tile .hrt{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;background:rgba(12,13,15,.72);display:grid;place-items:center;color:var(--acc);z-index:1}.tile .hrt svg path{fill:currentColor}
 .tile.add .pic{background:#17181b;box-shadow:none;border:1.5px dashed #5d6066;display:grid;place-items:center}.tile.add .pic::after{display:none}
 .empty{grid-column:1/-1;padding:34px 12px 44px;text-align:center;color:var(--mut)}.empty h3{color:#fff;font:600 19px/1.3 var(--fh);margin-bottom:6px}.empty .btn{margin-top:16px}
 #away{margin-top:34px}#away h3{font:600 16px/1.3 var(--fh);margin-bottom:4px}#away p{color:var(--mut);font-size:13.5px;margin-bottom:12px}.aw{display:flex;align-items:center;gap:12px;width:100%;padding:11px 0;border-top:1px solid rgba(255,255,255,.08);font-size:14.5px;text-align:left}.aw small{color:var(--dim);margin-left:auto;font-size:12.5px;white-space:nowrap}
 #hints{display:none}
+/* Bandeau du jeu choisi, telephone tenu droit (bandeau.js). --flou : hauteur que le systeme floute sous la barre d'etat */
+.ban{display:none}
+@media (max-width:759px) and (orientation:portrait){
+ #lib.pli{overflow-anchor:none;--ban:calc(var(--st) + var(--flou,8px) + 46px)}
+ .pli #hero{position:sticky;top:var(--y0,46px);z-index:6;pointer-events:none}.pli #hero button{pointer-events:auto}
+ .pli .cov,.pli .inf>:not(.go),.pli .go>*,.pli .tx>*{will-change:transform,opacity;transform-origin:0 0}.pli .cov{position:relative}
+ .pli .ban{display:flex;align-items:center;gap:12px;position:absolute;left:0;right:0;height:44px;visibility:hidden}.ban .mini{width:44px;height:44px;border-radius:10px;overflow:hidden;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.17)}.ban img{width:100%;height:100%;object-fit:cover;display:block}
+ .ban .tx{flex:1;min-width:0;visibility:visible}.ban b,.ban small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0}.ban b{font:700 16px/20px var(--f);letter-spacing:-.021em}.ban small{font-size:12.5px;line-height:16px;color:#dcdee1}
+ .ban .go2{width:38px;height:38px;border-radius:50%;background:#fff;color:#0d0e10;display:grid;place-items:center;flex:none;position:relative}.ban .go2::after{content:"";position:absolute;inset:-6px}.ban .go2:active{background:var(--acc)}
+ .pli #hero.bas .cov,.pli #hero.bas .inf,.pli #hero.bas .inf *{visibility:hidden!important}.pli #hero.bas .ban{visibility:visible}
+ .pli .bar{padding-top:var(--ban);margin-top:calc(26px + var(--st) + 4px - var(--ban));pointer-events:none}.pli .bar>*{pointer-events:auto}.pli .bar.stuck{background:rgba(12,13,15,.98);pointer-events:auto}
+ .pli #grid{align-content:start;min-height:calc(var(--H) - var(--ban) - var(--sb) - 129px)}.pli .tile{scroll-margin-top:calc(var(--ban) + 56px)}
+}
 .notice{display:flex;gap:12px;align-items:flex-start;background:rgba(30,33,34,.94);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px;font-size:14px;color:#dfe1e4}.notice b{color:#fff;display:block;margin-bottom:2px}.notice .ic{color:var(--acc);margin-top:1px}.notice button.c{margin:-4px -4px 0 auto;width:32px;height:32px;display:grid;place-items:center;color:var(--mut);flex:none}
 /* Boutons, feuilles */
 .btn{height:46px;padding:0 20px;border-radius:23px;background:#2b2d31;border:1px solid rgba(255,255,255,.13);font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:#fff}.btn.main{background:#fff;color:#0d0e10;border-color:#fff}.btn.danger{background:#5b2329;border-color:#7a3038}.btn.s{height:38px;font-size:14px;padding:0 15px}
@@ -128,13 +121,13 @@ body.over #padz .k,body.over #dpad path:not(.a){background-color:rgba(30,32,36,.
  #lib{padding:calc(var(--st) + 1.1rem) 0 3.700rem;scroll-padding:9rem 0 6rem}#lib>*{margin-inline:clamp(28px,4.6vw,120px)}
  .bureau:not(.plein) #lib{padding-top:calc(var(--st) + .3rem)}.bureau:not(.plein) .bar{top:calc(-1*(var(--st) + .3rem))}
  .top{height:2.900rem;gap:1.1rem}.brand{font-size:1.350rem}.brand svg{width:2rem;height:2rem}.top nav{gap:.4rem;margin-right:0;align-items:center}.top nav button{width:2.700rem;height:2.700rem;background:rgba(40,42,46,.62);border:1px solid rgba(255,255,255,.12)}.top nav button.lb{width:auto;border-radius:1.350rem;padding:0 1.050rem 0 .8rem;display:flex;align-items:center;gap:.45rem;font-weight:600;font-size:.94rem}.top nav button:hover{background:#33363b}
- #bg{--a:.56;--z0:calc(var(--H)*.15);--z1:min(calc(var(--H)*.56),38rem)}#bg .w{background-position:100% 30%}#bg .h{height:7rem;background:linear-gradient(180deg,rgba(12,13,15,.6),rgba(12,13,15,0))}
- #bg .s::before{content:"";position:absolute;inset:0 0 auto;height:var(--z1);background:linear-gradient(90deg,rgba(12,13,15,.55),rgba(12,13,15,0) 70%);-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
+ #bg .w{height:min(62vh,44rem);background-position:100% 30%}#bg .v{height:min(62vh,44rem)}
+ #bg .s{background:linear-gradient(90deg,rgba(12,13,15,.55),rgba(12,13,15,0) 70%),linear-gradient(180deg,rgba(12,13,15,.6) 0,rgba(12,13,15,0) 7rem),linear-gradient(180deg,rgba(12,13,15,0) 15%,var(--bg) min(56vh,38rem))}
  #hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:3rem;min-height:0;height:clamp(12.200rem,26.500vh,19rem);padding:0}#hero .cov{grid-column:2;grid-row:1;width:clamp(9rem,22vh,15rem);height:clamp(9rem,22vh,15rem);margin:0 1.500rem 0 0;border-radius:1.250rem}#hero .inf{grid-column:1;grid-row:1;min-width:0}
  #hero h1{font-size:clamp(1.800rem,4.400vh,3.100rem);line-height:1.08;margin:.5rem 0 .15rem;padding-bottom:.16em;-webkit-line-clamp:1;letter-spacing:-.025em}#hero .sta{font-size:1rem}.eyb{font-size:.72rem;color:var(--acc)}.chips{margin-top:.6rem;gap:.45rem}.chip{height:1.750rem;font-size:.8rem;border-radius:.9rem}.go{margin-top:.95rem;gap:.75rem}.play{height:2.900rem;border-radius:1.450rem;font-size:1rem;min-width:10.500rem}.play:hover{background:var(--acc)}.round{width:2.900rem;height:2.900rem}.round:hover{background:#3a3d42}
  .bar{top:calc(-1*(var(--st) + 1.1rem));margin:.4rem 0 0!important;padding:.55rem clamp(28px,4.6vw,120px) .55rem;gap:1.200rem}.tabs{gap:1.400rem;flex:0 0 auto;mask-image:none}.tabs button{height:2.500rem;font-size:1rem}.tabs button b{font-size:.8rem}.tabs button:hover{color:#fff}
  .find.desk{margin:0 0 0 auto;width:clamp(11rem,19vw,19rem);height:2.500rem;border-radius:1.250rem;font-size:.95rem}.find.desk input{font-size:.95rem}.tools{margin:0;gap:.5rem;align-items:center}.tools .srt{height:2.500rem;width:auto;border-radius:1.250rem;background:#1d1f22;border:1px solid var(--line);display:flex;align-items:center;gap:.5rem;padding:0 1rem 0 .8rem;font-size:.92rem;font-weight:500;white-space:nowrap}.tools .srt:hover{background:#2a2c30}.tools input[type=range]{width:6.500rem}
- .sline{display:none}#grid{grid-template-columns:repeat(auto-fill,minmax(var(--tw,8.600rem),1fr));gap:1.450rem 1.250rem;padding:1rem 0 1.500rem}.tile{scroll-margin:9rem 0 5.500rem}.tile .n{font-size:.92rem;margin-top:.6rem}.tile .d{font-size:.78rem}.tile:hover:not(.sel) .pic{box-shadow:0 0 0 2px rgba(255,255,255,.5),var(--ombre)}
+ .sline{display:none}#grid{grid-template-columns:repeat(auto-fill,minmax(var(--tw,8.600rem),1fr));gap:1.450rem 1.250rem;padding:1rem 0 1.500rem}.tile{scroll-margin:9rem 0 5.500rem}.tile .n{font-size:.92rem;margin-top:.6rem}.tile .d{font-size:.78rem}.tile:hover:not(.sel) .pic{box-shadow:0 0 0 2px rgba(255,255,255,.5)}
  #hints{display:flex;position:absolute;left:0;right:0;bottom:0;height:3rem;align-items:center;justify-content:space-between;padding:0 clamp(28px,4.6vw,120px);background:#0d0e10;border-top:1px solid rgba(255,255,255,.1);font-size:.86rem;font-weight:500;color:#dfe1e4;z-index:6;gap:1.500rem}#hints .l{display:flex;gap:.6rem;align-items:center;color:var(--mut);white-space:nowrap}#hints .l.on{color:var(--acc)}#hints .r{display:flex;gap:1.400rem;white-space:nowrap;overflow:hidden}#hints .r b{margin-right:.4rem;color:#fff}#hints .r button{font:inherit;color:inherit}#hints .r button:hover{color:#fff}
  .veil{align-items:center}.sheet{border-radius:24px;max-width:34rem;max-height:min(calc(var(--H) - 3rem),52rem);transform:translateY(14px) scale(.985);opacity:0;transition:transform .2s,opacity .2s}.veil.on .sheet{opacity:1}.sheet.wide{max-width:46rem}.grab{display:none}.sheet header{padding-top:24px}.item:hover,.aw:hover{background:rgba(255,255,255,.06)}
  #toast{bottom:4.200rem}.sheet .body{font-size:1rem}
@@ -146,7 +139,7 @@ body.over #padz .k,body.over #dpad path:not(.a){background-color:rgba(30,32,36,.
 @media (min-width:760px) and (max-height:540px){#hints{display:none}#lib{padding-top:calc(var(--st) + 8px);padding-bottom:20px}.top nav button.lb.keep,.dens{display:none!important}#hero{height:auto;padding:2px 0 8px}#hero .cov{width:112px;height:112px;margin-right:.5rem}#hero h1{font-size:1.5rem;margin:.25rem 0 .1rem}#hero .sta{font-size:.9rem}#hero .chips{display:none}.go{margin-top:.6rem}.play{height:2.500rem;min-width:9rem}.round{width:2.500rem;height:2.500rem}.close{width:38px;height:38px}.bar{margin-top:0!important;gap:.8rem}.tabs{gap:1rem}.tabs button{font-size:.93rem}.find.desk{width:9.500rem}.tools .srt span{display:none}.tools .srt{padding:0 .7rem}.tile,#lib{scroll-padding-top:4rem}}
 body.playing:not(.modal) #toast{bottom:auto;top:calc(var(--st) + 12px)}
 /* Mode TV : la fiche du jeu reste visible, seule la grille defile */
-.tile{transition:transform .14s}body.pad .tile:focus{outline:none}body.pad .tile:focus .pic{box-shadow:0 0 0 3px var(--bg),0 0 0 6px #fff,var(--ombre)}body.pad #grid:has(.tile:focus:not(.sel)) .tile.sel .pic{box-shadow:var(--ombre)}
+.tile{transition:transform .14s}body.pad .tile:focus{outline:none}body.pad .tile:focus .pic{box-shadow:0 0 0 3px var(--bg),0 0 0 6px #fff}body.pad #grid:has(.tile:focus:not(.sel)) .tile.sel .pic{box-shadow:none}
 body.tv{cursor:none}body.tv.mouse{cursor:auto}body.tv .top nav button:not(.keep),body.tv .find.desk,body.tv .dens{display:none!important}
 body.tv .sheet,body.tv #toast{zoom:var(--z,1)}body.tv .sheet{max-height:calc((var(--H) - 40px)/var(--z,1))}body.tv #toast{bottom:3.2rem}body.tv .sheet{max-width:560px}body.tv .sheet.wide{max-width:740px}body.tv .sheet .body{font-size:16px}body.tv .sheet .play{height:46px;border-radius:23px;font-size:16px}body.tv .sheet .round{width:38px;height:38px}body.tv #lib .ic svg,body.tv #hints .ic svg{zoom:var(--z,1)}body.tv #hero{margin-top:.7rem}
 @media (min-width:760px){body.tv #lib{display:flex;flex-direction:column;overflow:hidden;padding-bottom:3rem}body.tv #lib>*{flex:none}body.tv .tools{margin-left:auto}body.tv #hero{height:clamp(6.200rem,16.500vh,10.500rem)}body.tv #hero .cov{width:clamp(5.800rem,15.500vh,9.800rem);height:clamp(5.800rem,15.500vh,9.800rem);margin-right:.4rem}body.tv #hero .go{display:none}body.tv #hero h1{margin:.3rem 0 0}body.tv #hero .chips{margin-top:.4rem}body.tv #grid{flex:1 1 0;min-height:0;overflow:auto;align-content:start;margin-inline:0;padding:1.100rem clamp(28px,4.6vw,120px) 2rem;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent 0,#000 1rem);mask-image:linear-gradient(transparent 0,#000 1rem);scroll-padding:1.200rem 0 3rem}body.tv .tile{scroll-margin:1.200rem 0 1.500rem}body.tv .tile.sel{transform:scale(1.04)}body.tv #away{display:none}body.tv .bar{background:none!important;box-shadow:none!important}}
@@ -155,7 +148,7 @@ body.tv .sheet,body.tv #toast{zoom:var(--z,1)}body.tv .sheet{max-height:calc((va
 </head>
 <body>
 <div id="app">
-  <div id="bg"><div class="m"><i class="w"><b></b><b></b><b></b></i><div class="v"><video muted playsinline loop disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-hidden="true"></video><canvas></canvas></div></div><i class="s"></i><i class="h"></i></div>
+  <div id="bg"><i class="w"></i><i class="t"></i><div class="v"><video muted playsinline loop disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-hidden="true"></video><canvas></canvas></div><i class="s"></i></div>
   <main id="lib">
     <header class="top"><span class="brand"></span><nav></nav></header>
     <section id="hero" aria-live="polite"></section>
@@ -706,7 +699,7 @@ class DuoOut extends AudioWorkletProcessor {
 registerProcessor('duo-out', DuoOut);
 </script>
 <script>'use strict';
-const VERSION='2.1.3 préprod 2',ENGINE_ID='desmume-1',FOND={"large": "fond/soie-large-08c36413.mp4", "haut": "fond/soie-haut-b64b456b.mp4"};
+const VERSION='2.1.3 préprod 3',ENGINE_ID='desmume-1',FOND={"large": "fond/soie-large-08c36413.mp4", "haut": "fond/soie-haut-009f3c25.mp4"};
 // Base locale (IndexedDB), partagee par la page et les workers.
 const DB = (() => {
   const STORES = ['games', 'roms', 'saves', 'states', 'shots', 'covers', 'kv'];
@@ -1490,11 +1483,11 @@ const Lib = {
   tap(id, ev) { const g = this.get(id); if (innerWidth < 760 || (coarse() && !Nav.pad)) { this.select(id); this.card(id); } else if (this.id === id && ev && ev.detail !== 0) { if (ev.detail > 1 || Date.now() - (this.selAt || 0) > 350) this.play(id); } else this.select(id); if (g) this.selAt = Date.now(); },
   select(id) { if (this.id === id || !this.get(id)) return; const a = this.tiles.get(this.id); if (a) a.e.classList.remove('sel'); this.id = id; const b = this.tiles.get(id); if (b) b.e.classList.add('sel'); clearTimeout(this.ht); this.ht = setTimeout(() => { this.hero(); this.hints(); }, 60); DB.put('kv', 'sel', id).catch(() => { }); },
   hero() {
-    const box = $('#hero'), g = this.sel(); Theme.tint(g); if (!g) { box.replaceChildren(h('div.inf', null, h('div.eyb', null, ic('ds', 16), 'Nintendo DS'), h('h1', null, 'Ajoute ton premier jeu'), h('p.sta', null, 'Importe tes ROM : .nds, .zip, .rar ou .7z.'), h('div.go', null, h('button.play', { onclick: () => this.import() }, ic('plus', 22), 'Importer')))); return; }
+    const box = $('#hero'), g = this.sel(); Theme.tint(g); if (!g) { box.replaceChildren(h('div.inf', null, h('div.eyb', null, ic('ds', 16), 'Nintendo DS'), h('h1', null, 'Ajoute ton premier jeu'), h('p.sta', null, 'Importe tes ROM : .nds, .zip, .rar ou .7z.'), h('div.go', null, h('button.play', { onclick: () => this.import() }, ic('plus', 22), 'Importer')))); Band.refresh(); return; }
     const t = lastOf(g), l = tot(g, 'l'), res = this.canResume(g);
-    box.replaceChildren(h('button.cov', { tabindex: -1, 'aria-label': 'Fiche du jeu', onclick: () => this.card(g.id) }, h('img', { src: coverOf(g), alt: '' })), h('div.inf', null, h('div.eyb', null, ic('ds', 16), g.demo ? 'Démo · Nintendo DS' : 'Nintendo DS'), h('h1', null, g.title), h('p.sta', null, t ? `Dernière partie ${when(t)}` : 'Jamais lancé'),
+    box.replaceChildren(h('button.cov', { tabindex: -1, 'aria-label': 'Fiche du jeu', onclick: () => Band.bas ? Band.top() : this.card(g.id) }, h('img', { src: coverOf(g), alt: '' })), h('div.inf', null, h('div.eyb', null, ic('ds', 16), g.demo ? 'Démo · Nintendo DS' : 'Nintendo DS'), h('h1', null, g.title), h('p.sta', null, t ? `Dernière partie ${when(t)}` : 'Jamais lancé'),
       !l ? null : h('div.chips', null, h('span.chip', null, ic('clock', 15), dur(tot(g, 's'))), l ? h('span.chip', null, plural(l, 'partie', 'parties')) : null, g.saveAt ? h('span.chip.on', null, ic('save', 15), `Sauvegarde ${when(g.saveAt, true)}`) : l ? h('span.chip.off', null, 'Pas de sauvegarde dans le jeu') : null),
-      h('div.go', null, h('button.play', { onclick: () => this.play(g.id) }, ic('play', 22), res ? 'Reprendre' : 'Jouer'), h('button.round' + (g.fav ? '.fav' : ''), { 'aria-label': g.fav ? 'Retirer des favoris' : 'Ajouter aux favoris', 'aria-pressed': String(!!g.fav), onclick: () => this.fav(g.id) }, ic('heart', 23)), h('button.round', { 'aria-label': 'Fiche et options', onclick: () => this.card(g.id) }, ic('dots', 24)))));
+      h('div.go', null, h('button.play', { onclick: () => this.play(g.id) }, ic('play', 22), h('span', null, res ? 'Reprendre' : 'Jouer')), h('button.round' + (g.fav ? '.fav' : ''), { 'aria-label': g.fav ? 'Retirer des favoris' : 'Ajouter aux favoris', 'aria-pressed': String(!!g.fav), onclick: () => this.fav(g.id) }, ic('heart', 23)), h('button.round', { 'aria-label': 'Fiche et options', onclick: () => this.card(g.id) }, ic('dots', 24)))), Band.make(g, t, res)); Band.refresh();
   },
   away() { const l = [...this.games.values()].filter(g => !g.here && !g.gone && !g.demo).sort((a, b) => a.title.localeCompare(b.title, 'fr')), b = $('#away'); b.hidden = !l.length || !!this.q; if (l.length) b.replaceChildren(h('h3', null, `${this.count(l.length)} à importer sur cet appareil`), h('p', null, 'Leur progression est déjà synchronisée. Ajoute le fichier du jeu et tu reprends où tu en étais.'), ...l.map(g => h('button.aw', { onclick: () => this.card(g.id) }, h('span', null, g.title), h('small', null, lastOf(g) ? `${when(lastOf(g), true)} · ${dur(tot(g, 's'))}` : 'jamais lancé')))); },
   hints() { const e = $('#hints'), g = this.sel(), l = this.list(), i = l.findIndex(x => x.id === this.id), H = (k, t, f) => h('button', { tabindex: -1, onclick: f }, h('b', null, k), t), play = () => g && this.play(g.id), card = () => g && this.card(g.id), pad = Pads.id && Nav.pad; e.replaceChildren(h('span.l' + (Pads.id ? '.on' : ''), null, ic(Pads.id ? 'pad' : 'ds', 19), Pads.id ? Pads.name : 'Clavier et souris', h('span', { style: 'color:var(--mut);margin-left:.8rem' }, l.length ? `${Math.max(0, i) + 1} / ${l.length}` : '')), h('span.r', null, ...(pad ? [H('✕', 'Jouer', play), H('△', 'Fiche', card), H('□', g && g.fav ? 'Retirer des favoris' : 'Favori', () => g && this.fav(g.id)), H('L1 R1', 'Onglets', () => this.tabStep(1)), H('PS', 'Réglages', () => Settings.open())] : [H('↵', 'Jouer', play), H('I', 'Fiche', card), H('T', document.body.classList.contains('tv') ? 'Quitter le mode TV' : 'Mode TV', () => this.tv()), H('F', 'Plein écran', () => fullscreen()), H('/', 'Rechercher', () => this.openSearch())]))); },
@@ -1506,7 +1499,7 @@ const Lib = {
   saved(g, at) { g.saveAt = at; this.put(g); Sync.touch('save:' + g.id); }, stated(g, m) { if (m.key.endsWith('|auto')) { g.stateAt = m.at; this.put(g, false); if (Game.paused) Sync.touch('state:' + g.id); } },
   fav(id) { const g = this.get(id); g.fav = !g.fav; g.favAt = Date.now(); this.put(g); this.refresh(); toast(g.fav ? 'Ajouté aux favoris' : 'Retiré des favoris'); },
   search(v, live) { this.q = v; if (!live) { $$('.find input').forEach(i => { i.value = v; }); if (!v) $('.find.mob')?.remove(); } this.bar(); this.grid(); this.away(); },
-  openSearch() { const d = $('.find.desk input'); if (d.offsetParent) { d.focus(); d.select(); return; } if ($('.find.mob')) return $('.find.mob input').focus(); const f = h('div.find.mob', null, ic('search', 18), h('input', { type: 'search', placeholder: 'Rechercher un jeu', 'aria-label': 'Rechercher un jeu', enterkeyhint: 'search', autocomplete: 'off', oninput: e => this.search(e.target.value, true) }), h('button', { 'aria-label': 'Fermer la recherche', onclick: () => this.search('') }, ic('x', 18))); $('.sline').before(f); $('input', f).focus(); },
+  openSearch() { const d = $('.find.desk input'); if (d.offsetParent) { d.focus(); d.select(); return; } if ($('.find.mob')) return $('.find.mob input').focus(); const f = h('div.find.mob', null, ic('search', 18), h('input', { type: 'search', placeholder: 'Rechercher un jeu', 'aria-label': 'Rechercher un jeu', enterkeyhint: 'search', autocomplete: 'off', oninput: e => this.search(e.target.value, true) }), h('button', { 'aria-label': 'Fermer la recherche', onclick: () => this.search('') }, ic('x', 18))); $('.sline').before(f); if (Band.on) $('#lib').scrollTop = Math.min($('#lib').scrollTop, Band.S2); $('input', f).focus(); },
   sortSheet() { const s = Sheets.open({ title: 'Trier la bibliothèque', body: SORTS.map(([k, l]) => item(k === S.sort ? 'check' : 'sort', l, () => { S.sort = k; saveS(); Sheets.close(s); if (this.tab === 'recent') this.tab = 'all'; this.bar(); this.grid(); })) }); const c = $$('.item', s.body)[SORTS.findIndex(x => x[0] === S.sort)]; $$('.item .ic', s.body).forEach(i => { if (!c.contains(i)) i.style.opacity = 0; }); if (Nav.pad) c.focus(); },
   tv(v) { const b = document.body, on = v ?? !b.classList.contains('tv'); if (innerWidth < 760) return toast('Le mode TV est prévu pour un grand écran'); b.classList.toggle('tv', on); tvScale(on); S.tv = on; saveS(); this.icons(); this.hints(); if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { }); else if (!on && document.fullscreenElement) document.exitFullscreen(); if (on) { Nav.pad = Nav.pad || !!Pads.id; const t = $('.tile.sel') || $('.tile'); if (t) { b.classList.add('pad'); Nav.focus(t); } toast('Mode TV · T ou Création pour quitter'); } if (Game.on) layout(); },
   // --- fiche d'un jeu
@@ -1571,7 +1564,7 @@ const Lib = {
     Sheets.open({ title: 'Statistiques', sub: Sync.on ? 'Tous tes appareils réunis' : 'Sur cet appareil', cls: 'wide', body: [h('div.stats', null, st('Dans la bibliothèque', this.count(a.length)), st('Temps de jeu total', dur(T), true), st('Déjà lancés', `${pl.length} sur ${a.length}`), st('Avec une sauvegarde', String(a.filter(g => g.saveAt).length))), a.length - pl.length ? h('button.btn.full', { onclick: () => { Sheets.closeAll(); this.setTab('never'); $('.bar').scrollIntoView({ behavior: 'smooth' }); } }, `Voir ${a.length - pl.length > 1 ? 'les ' + (a.length - pl.length) + ' jeux jamais lancés' : 'le jeu jamais lancé'}`) : null, h('h3.sec', null, 'Ces 7 derniers jours'), h('div.bars', null, days.map(d => h('div' + (d.s ? '' : '.z'), null, h('em', null, d.s ? dur(d.s) : ''), h('i', { style: { height: Math.max(3, d.s / mx * 78) + '%' } }), d.l))), top.length ? [h('h3.sec', null, 'Les plus joués'), top.map(g => h('button.rank', { onclick: () => { Sheets.closeAll(); this.select(g.id); this.card(g.id); } }, h('img', { src: coverOf(g), alt: '' }), h('span', null, g.title), h('b', null, dur(tot(g, 's')))))] : null, h('div.acts', null, h('button.btn.s', { onclick: () => Data.csv() }, ic('file', 18), 'Exporter en CSV'))] });
   },
 };
-function tvScale(on) { const r = document.documentElement; r.style.fontSize = on ? 'clamp(18px,1.4vw,38px)' : ''; r.style.setProperty('--z', on ? (parseFloat(getComputedStyle(r).fontSize) / 16 * .98).toFixed(3) : 1); $('#lib').scrollTop = 0; Lib.density(); Wall.slide(); }
+function tvScale(on) { const r = document.documentElement; r.style.fontSize = on ? 'clamp(18px,1.4vw,38px)' : ''; r.style.setProperty('--z', on ? (parseFloat(getComputedStyle(r).fontSize) / 16 * .98).toFixed(3) : 1); $('#lib').scrollTop = 0; Lib.density(); }
 // Sauvegarde sans le pied de page du moteur, completee a la taille de la puce : c'est le format .sav standard.
 // Le moteur ne garde que ce que le jeu a ecrit ; une puce adressee sur 2 octets fait au moins 8 Ko, sur 3 octets au moins 256 Ko.
 const rawSav = b => {
@@ -1583,31 +1576,22 @@ async function backup(id, c) { c ||= await DB.get('saves', id); if (!c || !c.byt
 const WAVES = [['soie', 'Soie'], ['maree', 'Marée'], ['voile', 'Voile'], ['echo', 'Écho']];
 const COLORS = [['argent', 'Argent', '#ffffff', '#a6f1d4'], ['menthe', 'Menthe', '#6fe0b8', '#a6f1d4'], ['ocean', 'Océan', '#5aa9ff', '#a9d2ff'], ['violet', 'Violet', '#a67dff', '#d3bfff'], ['rubis', 'Rubis', '#ff5f78', '#ffb4c0'], ['braise', 'Braise', '#ff8648', '#ffc3a3'], ['or', 'Or', '#f0bd47', '#f8dd96'], ['jeu', 'Couleur du jeu', '', '#a6f1d4']];
 const Theme = {
-  async apply() { const u = assetUrl('wave-' + S.wave, 'image/webp'), i = new Image(), r = document.documentElement.style; i.src = u; try { await i.decode(); } catch { } r.setProperty('--wave', `url(${u})`); if (i.naturalWidth) r.setProperty('--r', (i.naturalWidth / i.naturalHeight).toFixed(4)); $('#bg').classList.toggle('soie', S.wave === 'soie'); Covers.wave = i.naturalWidth ? i : null; for (const k of [...Covers.url.keys()]) if (k.startsWith('gen:')) Covers.url.delete(k); Lib.tiles.clear(); this.tint(Lib.sel()); Wall.sync(); },
+  async apply() { const u = assetUrl('wave-' + S.wave, 'image/webp'); document.documentElement.style.setProperty('--wave', `url(${u})`); const i = new Image(); i.src = u; try { await i.decode(); } catch { } Covers.wave = i.naturalWidth ? i : null; for (const k of [...Covers.url.keys()]) if (k.startsWith('gen:')) Covers.url.delete(k); Lib.tiles.clear(); this.tint(Lib.sel()); Wall.sync(); },
   tint(g) { const c = COLORS.find(c => c[0] === S.color) || COLORS[0], r = document.documentElement.style; let t = c[2], a = c[3]; if (S.color === 'jeu') { const p = g && g.color || [200, 205, 210], m = Math.max(...p, 1), k = 255 / m; t = `rgb(${p.map(v => Math.round(v * k * .9 + 25)).map(v => Math.min(255, v)).join()})`; a = `rgb(${p.map(v => Math.round(v * k * .55 + 115)).map(v => Math.min(255, v)).join()})`; } r.setProperty('--tint', t); r.setProperty('--acc', a); Wall.hue(t); },
 };
 // ---------------------------------------------------------------- Fond anime
 // La boucle « Soie » couvre l'image fixe, qui reste prete dessous : premiere image, et secours si la video est refusee (economie d'energie sur iPhone).
-// Deux fichiers : l'image entiere (ordinateur, TV) et, pour un telephone tenu droit, un ruban de trois passages de la vague, celui du milieu en miroir.
-const FULL = [3840, 2160], CUT = { large: [0, 3840, 2160], haut: [1400, 2000, 4000] }; // image d'origine, puis debut, largeur et hauteur de la partie couverte
+// Deux fichiers : l'image entiere (ordinateur, TV) et une version recadree pour un telephone tenu droit.
+const FULL = [3840, 2160], CUT = { large: [0, 3840], haut: [1400, 2000] }; // image d'origine, puis debut et largeur de la partie couverte
 const Wall = {
-  kind: '', plain: true, hueTo: [1, 1, 1], hueNow: [1, 1, 1], gl: null, turn: 0, wait: false, again: false, fail: 0,
+  kind: '', plain: true, hueTo: [1, 1, 1], hueNow: [1, 1, 1], top: true, gl: null, turn: 0, wait: false, again: false, fail: 0,
   get cl() { return $('#bg').classList; }, get v() { return $('#bg video'); },
   // Choix de l'utilisateur, sinon le reglage « Reduire les animations » de l'appareil
-  get vif() { return S.anim ?? !matchMedia('(prefers-reduced-motion: reduce)').matches; },
-  wanted() { return S.wave === 'soie' && this.vif && (this.plain || this.init()); },
-  idle() { return !Game.on && !Game.busy && !document.hidden; },
-  // Distance : la liste passe devant, l'image la suit sept fois moins vite puis se pose au bout de sa reserve. Le voile avance avec la liste. En mode TV, seule la grille defile et la fiche reste en haut.
-  slide() {
-    const b = $('#bg'), m = $('.m', b), s = $('.s', b), H = b.clientHeight, tv = innerWidth >= 760 && document.body.classList.contains('tv'), y = Math.max(0, $(tv ? '#grid' : '#lib').scrollTop), M = Math.min(m.clientHeight - H, H * .22);
-    m.style.transform = this.vif && M > 0 ? `translate3d(0,${(-M * (1 - Math.exp(-y * .14 / M))).toFixed(2)}px,0)` : ''; s.style.transform = `translate3d(0,${-Math.min(tv ? 0 : y, s.clientHeight - H)}px,0)`;
-  },
-  // Meme cadrage que l'image fixe : on lit ses mesures dans la page
-  geo() {
-    const b = $('#bg .w'), W = b.clientWidth, H = b.clientHeight, p = b.firstElementChild.clientHeight; if (p) { const s = p / FULL[1]; return { W, H, s, x: .74 * (W - FULL[0] * s), y: 0, ruban: true }; }
-    const c = getComputedStyle(b), s = Math.max(W / FULL[0], H / FULL[1]); return { W, H, s, x: (parseFloat(c.backgroundPositionX) / 100 || 0) * (W - FULL[0] * s), y: (parseFloat(c.backgroundPositionY) / 100 || 0) * (H - FULL[1] * s) };
-  },
-  pick(g) { const k = g.ruban ? 'haut' : coarse() && innerHeight < 548 ? '' : 'large'; return FOND[k] || document.getElementById('a-fond-' + k) ? k : ''; },
+  wanted() { return S.wave === 'soie' && (S.anim ?? !matchMedia('(prefers-reduced-motion: reduce)').matches) && (this.plain || this.init()); },
+  idle() { return !Game.on && !Game.busy && !document.hidden && this.top; },
+  // Meme cadrage que l'image fixe : on lit sa position dans la feuille de style
+  geo() { const b = $('#bg .w'), W = b.clientWidth, H = b.clientHeight, c = getComputedStyle(b), s = Math.max(W / FULL[0], H / FULL[1]); return { W, H, s, x: (parseFloat(c.backgroundPositionX) / 100 || 0) * (W - FULL[0] * s), y: (parseFloat(c.backgroundPositionY) / 100 || 0) * (H - FULL[1] * s) }; },
+  pick(g) { const [a, w] = CUT.haut, has = k => FOND[k] || document.getElementById('a-fond-' + k); if (has('haut') && g.x + a * g.s <= .5 && g.x + (a + w) * g.s >= g.W - .5) return 'haut'; return coarse() && g.H < 340 ? '' : has('large') ? 'large' : ''; },
   // Le fichier est telecharge une seule fois, puis garde sur l'appareil : il marche aussi hors ligne. Lu depuis la memoire, et par son adresse si le navigateur n'y arrive pas.
   async file(kind) {
     if (document.getElementById('a-fond-' + kind)) return new Blob([asset('fond-' + kind)], { type: 'video/mp4' });
@@ -1619,7 +1603,7 @@ const Wall = {
   // Libere le decodeur video : pendant une partie sur iPhone, toute la puissance va au jeu.
   free() { this.stop(true); if (this.kind) { this.kind = ''; const v = this.v, u = v.src; v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u); } },
   async sync() {
-    this.slide(); if (this.wait) { this.again = true; return; }
+    if (this.wait) { this.again = true; return; }
     if (!this.wanted()) return this.free(); if (!this.idle()) return isIOS && (Game.on || Game.busy) ? this.free() : this.stop(); if (this.fail > 2) return;
     const kind = this.pick(this.geo()), v = this.v; if (!kind) return this.free(); this.wait = true;
     try {
@@ -1629,7 +1613,7 @@ const Wall = {
       if (v.paused) return; this.cl.toggle('teinte', !this.plain); this.hueNow = [...this.hueTo]; this.paint(++this.turn); this.cl.add('anime'); this.fail = 0;
     } catch (e) { this.why = e.name + ' : ' + e.message; this.cl.remove('anime'); if (e.name !== 'NotAllowedError' && e.name !== 'AbortError' && this.idle()) { this.fail++; this.kind = ''; v.removeAttribute('src'); v.load(); this.again = this.fail < 3; } } finally { this.wait = false; if (this.again) { this.again = false; this.sync(); } }
   },
-  place() { if (!this.kind) return; const g = this.g = this.geo(), [a, w, h] = CUT[this.kind]; Object.assign(this.v.style, { left: g.x + a * g.s + 'px', top: g.y + 'px', width: w * g.s + 'px', height: h * g.s + 'px' }); },
+  place() { if (!this.kind) return; const g = this.g = this.geo(), [a, w] = CUT[this.kind]; Object.assign(this.v.style, { left: g.x + a * g.s + 'px', top: g.y + 'px', width: w * g.s + 'px', height: FULL[1] * g.s + 'px' }); },
   hue(css) {
     const m = css[0] === '#' ? [1, 3, 5].map(i => parseInt(css.slice(i, i + 2), 16)) : css.match(/\d+/g).slice(0, 3).map(Number), was = this.plain, live = this.cl.contains('anime') && !this.v.paused; this.hueTo = m.map(x => x / 255); this.plain = this.hueTo.every(x => x > .99);
     if (!this.plain && live && this.init() && !this.cl.contains('teinte')) { this.hueNow = [1, 1, 1]; this.paint(++this.turn); this.cl.add('teinte'); } if (was !== this.plain && !live) this.sync();
@@ -1647,12 +1631,92 @@ const Wall = {
     const v = this.v, gl = this.gl, g = this.g; if (turn !== this.turn || !gl || !g || v.paused || !this.kind) return;
     if (this.plain && this.hueNow.every(x => x > .985)) return this.cl.remove('teinte');
     if (v.readyState >= 2 && v.videoWidth) {
-      const c = gl.canvas, d = Math.min(devicePixelRatio || 1, 2), W = Math.round(g.W * d), H = Math.round(g.H * d), [a, w, h] = CUT[this.kind]; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; gl.viewport(0, 0, W, H); }
-      const n = performance.now(), k = 1 - Math.exp(-(n - (this.at || n)) / 170); this.at = n; this.hueNow = this.hueNow.map((x, i) => x + (this.hueTo[i] - x) * k); gl.uniform3fv(this.uc, this.hueNow); gl.uniform4f(this.ur, -(g.x + a * g.s) / (w * g.s), -g.y / (h * g.s), g.W / (w * g.s), g.H / (h * g.s));
+      const c = gl.canvas, d = Math.min(devicePixelRatio || 1, 2), W = Math.round(g.W * d), H = Math.round(g.H * d), [a, w] = CUT[this.kind]; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; gl.viewport(0, 0, W, H); }
+      const n = performance.now(), k = 1 - Math.exp(-(n - (this.at || n)) / 170); this.at = n; this.hueNow = this.hueNow.map((x, i) => x + (this.hueTo[i] - x) * k); gl.uniform3fv(this.uc, this.hueNow); gl.uniform4f(this.ur, -(g.x + a * g.s) / (w * g.s), -g.y / (FULL[1] * g.s), g.W / (w * g.s), g.H / (FULL[1] * g.s));
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     const next = () => this.paint(turn); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(next) : setTimeout(next, 33);
   },
+};
+
+// ---------------------------------------------------------------- Bandeau du jeu choisi (telephone tenu droit)
+// En descendant, la grande jaquette retrecit vers la gauche et les infos passent a sa droite ; plus bas, le tout tient dans un bandeau fixe.
+// #hero est accroche a l'ecran (position: sticky) et garde sa place dans la page : la liste defile sans aucun saut. Tout se deduit de la position
+// de defilement : chaque element va de sa place naturelle (0) a une etape cote a cote (S1), puis au bandeau (S2).
+const Band = {
+  on: false, s: -1, S1: 1, S2: 1, l: [],
+  // Depuis iOS 26, le systeme floute le haut des apps installees jusqu'a 33 points sous la barre d'etat, sans moyen de l'eviter : le bandeau se place dessous.
+  init() { if (isIOS && standalone && CSS.supports('animation-timeline', 'scroll()')) document.documentElement.style.setProperty('--flou', '33px'); },
+  get calme() { return matchMedia('(prefers-reduced-motion: reduce)').matches; },
+  get bas() { return this.on && this.s > (this.S1 + this.S2) / 2; }, // le bandeau se forme : toucher la jaquette remonte en haut
+  top() { $('#lib').scrollTo({ top: 0, behavior: this.calme ? 'auto' : 'smooth' }); },
+  // Contenu du bandeau, dessine a sa taille reelle : les grands elements s'y superposent en arrivant, puis lui laissent la place
+  make(g, t, res) {
+    return h('div.ban', null, h('button.mini', { 'aria-label': 'Remonter en haut de la page', onclick: () => this.top() }, h('img', { src: coverOf(g), alt: '' })),
+      h('div.tx', { 'aria-hidden': 'true' }, h('b', null, g.title), h('small', null, t ? `Dernière partie ${when(t)}` : 'Jamais lancé')), h('button.go2', { 'aria-label': res ? 'Reprendre' : 'Jouer', onclick: () => Lib.play(g.id) }, ic('play', 20)));
+  },
+  // Releve les places naturelles. A refaire quand la fiche ou l'ecran change.
+  measure() {
+    const lib = $('#lib'), hero = $('#hero'), bar = $('.bar'), cov = $('.cov', hero), on = !!cov && innerWidth < 760 && innerHeight > innerWidth, px = v => parseFloat(v) || 0;
+    for (const e of $$('.cov,.inf *,.ban,.ban *', hero)) if (e.style) for (const k of ['transform', 'opacity', 'borderRadius', 'clipPath']) if (e.style[k]) e.style[k] = '';
+    hero.classList.remove('bas'); lib.classList.toggle('pli', on); this.on = on; this.s = -1; this.ar = 0; if (!on) return;
+    const p = hero.previousElementSibling, y0 = p.offsetTop + p.offsetHeight + px(getComputedStyle(p).marginBottom); hero.style.setProperty('--y0', y0 - px(getComputedStyle(lib).paddingTop) + 'px');
+    const cb = getComputedStyle(bar), B = px(cb.paddingTop), W = hero.clientWidth, q = s => $(s, hero), D = 44, T2 = B - 48 - y0, T1 = T2 + 6, gap = 16;
+    this.S2 = Math.max(120, y0 + hero.offsetHeight + px(cb.marginTop)); const C1 = 104, w1 = W - C1 - gap;
+    const larg = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; }; // largeur du texte, pas de sa boite
+    // Titre sur deux lignes : la premiere garde sa couleur, la seconde et ses points de coupure suivent celle du titre, qui s'efface avant que la ligne suivante ne remonte
+    const t1 = q('h1'), txt = t1.textContent, cut = document.createRange(), haut = t1.getBoundingClientRect().top, lig = px(getComputedStyle(t1).lineHeight); t1.textContent = txt; t1.style.color = ''; this.l2 = null;
+    for (const m of txt.matchAll(/\s+/g)) { const i = m.index + m[0].length; cut.setStart(t1.firstChild, i); cut.setEnd(t1.firstChild, Math.min(txt.length, i + 1)); if (cut.getBoundingClientRect().top - haut > lig * .6) { t1.replaceChildren(h('span', { style: 'color:var(--txt)' }, txt.slice(0, i)), txt.slice(i)); this.l2 = t1; break; } }
+    this.c = { e: cov, x: cov.offsetLeft, y: cov.offsetTop, d: cov.offsetWidth, C1, D, T1, T2, W, gap };
+    // Etape cote a cote : lignes resserrees, chacune a une taille qui tient a droite de la jaquette
+    const go = q('.go'), last = go.lastElementChild, col = [['.eyb', 1, 8], ['h1', .72, 3], ['.sta', .86, 9], ['.chips', .82, 12], ['.go', .74, 0]]; let y = T1; this.l = [];
+    col.forEach(([s, k, m], i) => {
+      const e = q(s); if (!e) return; const w = s === '.go' ? last.offsetLeft + last.offsetWidth - go.offsetLeft : s === '.chips' ? Math.max(...[...e.children].map(c => c.offsetLeft + c.offsetWidth)) - e.offsetLeft : s === 'h1' && e.scrollHeight > e.clientHeight + 4 ? e.clientWidth : larg(e), k1 = Math.min(k, w1 / w);
+      this.l.push({ s, e, w, k1, x: e.offsetLeft, y: e.offsetTop, h: e.offsetHeight, y1: y, z: .4 - i * .04, a: i * 4, b: [125, 150, 175, 200, 225][i] / 286 }); y += e.offsetHeight * k1 + m - (s === 'h1' ? 5 * k1 : 0);
+    });
+    // L'etape arrive quand il reste, sous les boutons, a peu pres autant de place qu'en haut de page
+    const S1 = this.S1 = clamp(this.S2 + B - y0 - y - 60, this.S2 * .5, this.S2 * .66); for (const r of this.l) r.b *= S1;
+    const ban = q('.ban'), b = q('.tx b'), sm = q('.tx small'), g2 = q('.go2'), pl = q('.play'), io = $('.ic', pl); ban.style.top = T2 + 'px'; const tx = b.offsetParent === ban ? 0 : b.offsetParent.offsetLeft, ty = b.offsetParent === ban ? 0 : b.offsetParent.offsetTop;
+    // ligne d'ecriture dans sa boite, d'apres les mesures de la police (DM Sans : .992 au-dessus, .31 au-dessous)
+    const pied = e => { const c = getComputedStyle(e), f = px(c.fontSize), l = px(c.lineHeight); return (l - 1.302 * f) / 2 + .992 * f; }, fs = e => px(getComputedStyle(e).fontSize);
+    const lien = (r, e) => { r.k2 = fs(e) / fs(r.e); r.pb = pied(r.e); r.ps = pied(e); r.to = e; r.tx = tx + e.offsetLeft; r.ty = T2 + ty + e.offsetTop; r.y2 = r.ty + r.ps - r.pb * r.k2; r.x2 = r.tx; };
+    for (const r of this.l) if (r.s === 'h1') lien(r, b); else if (r.s === '.sta') lien(r, sm); else { r.k2 = r.k1 * .8; r.y2 = r.s === '.eyb' ? T2 - 6 : T2 + D - 14; }
+    const G = this.l.find(r => r.s === '.go'); this.g = { r: G, p: pl, t: $('span', pl), w: pl.offsetWidth, h: pl.offsetHeight, i: io.offsetLeft + io.offsetWidth / 2, px: pl.offsetLeft, py: pl.offsetTop, o: [...go.children].filter(e => e !== pl).map(e => ({ e, x: e.offsetLeft, y: e.offsetTop })), x: g2.offsetLeft, y: T2 + g2.offsetTop, d: g2.offsetWidth }; this.ban = { e: ban, m: q('.mini'), g: g2 };
+  },
+  // Avance de 0 a 1 a vitesse constante, avec un depart et une arrivee en douceur (a et b : leur part du trajet)
+  pas(t, a = .3, b = a) { if (t <= 0) return 0; if (t >= 1) return 1; const v = 1 / (1 - (a + b) / 2); return t < a ? v * t * t / (2 * a) : t <= 1 - b ? v * (t - a / 2) : 1 - v * (1 - t) * (1 - t) / (2 * b); },
+  draw(top = $('#lib').scrollTop) {
+    if (!this.on) return; const s = Math.min(this.S2, Math.max(0, top)); if (s === this.s) return; this.s = s;
+    const { S1, S2, c, l, g, ban, pas } = this, mix = (a, b, t) => a + (b - a) * t, v = clamp((s - S1) / (S2 - S1), 0, 1), fin = s >= S2 - .5;
+    const put = (e, x, y, k) => { e.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${k.toFixed(4)})`; }, vis = (e, o) => { e.style.opacity = o >= 1 ? '' : o.toFixed(3); };
+    const etapes = (a, b, c, d = .3, f = d) => s < S1 ? mix(a, b, pas(s / S1, d, f)) : mix(b, c, pas(v));
+    $('#hero').classList.toggle('bas', fin);
+    if (this.calme) { // sans animation : la fiche defile normalement, le bandeau apparait quand elle est partie
+      const o = pas((s - S2 + 70) / 70); for (const r of [{ e: c.e }, ...l]) { put(r.e, 0, -s, 1); vis(r.e, 1 - o); } for (const e of ban.e.querySelectorAll('.mini,b,small,.go2')) e.style.opacity = o; return;
+    }
+    // Jaquette : elle retrecit sans pause d'un bout a l'autre, rejoint la gauche, puis le haut
+    const taille = s => { const d0 = (c.C1 - c.d) / S1, d1 = (c.D - c.C1) / (S2 - S1), m = (d0 + d1) / 2; return s < S1 ? c.d + d0 * s * (1 - s / S1) + (c.C1 - c.d) * (s / S1) ** 2 + (m - d0) * s * (s / S1 - 1) * .5 : (t => { const u = t * t, w = u * t, h = S2 - S1; return (2 * w - 3 * u + 1) * c.C1 + (w - 2 * u + t) * h * m + (3 * u - 2 * w) * c.D; })((s - S1) / (S2 - S1)); };
+    const gauche = s => c.x * (1 - pas(s / (S2 * .36), .15, .45)), bord = s => gauche(s) + taille(s) + mix(c.gap, 12, pas((s - S1) / (S2 - S1))), d = taille(s), k = d / c.d;
+    put(c.e, gauche(s) - c.x, (s < S1 ? mix(c.y, c.T1, pas(s / (S2 * .33), .2, .4)) : mix(c.T1, c.T2, pas(v))) - c.y, k);
+    const ar = Math.round(etapes(15, 13, 10) / k / 2.5) * 2.5; if (ar !== this.ar) c.e.style.borderRadius = (this.ar = ar) + 'px'; // par paliers : chaque changement fait redessiner l'ombre
+    if (this.l2) this.l2.style.color = `rgba(250,250,250,${(1 - pas((s - S1 * .9) / (S1 * .1 + (S2 - S1) * .2))).toFixed(3)})`;
+    for (const r of l) {
+      // Chaque ligne glisse vers la droite tant qu'elle est sous la jaquette, puis remonte a cote d'elle
+      const X = r.x + (bord(Math.max(s, r.b, S2 * .35)) - r.x) * pas((s - r.a) / (r.b - r.a)), Y = etapes(r.y, r.y1, r.y2, r.z, .15), K = Math.min(etapes(1, r.k1, r.k2), (c.W - X) / r.w);
+      if (r === g.r) { // boutons : le coeur et le menu s'effacent, « Jouer » se referme en rond et passe a droite
+        const f = pas((v - .04) / .6), h2 = g.h / 2, kp = v > 0 ? etapes(1, r.k1, g.d / g.h) : K, yy = v > 0 ? mix(r.y1, g.y, pas((v - .1) / .9)) : Y, o = 1 - pas(v / .17);
+        put(g.p, X + (g.x - X) * pas((v - .02) / .8, .25, .4) - (g.i - h2) * kp * f - g.px, yy - g.py, kp); vis(g.t, 1 - pas((f - .3) / .5));
+        g.p.style.clipPath = f > 0 ? `inset(0 ${((g.w - g.i - h2) * f).toFixed(1)}px 0 ${((g.i - h2) * f).toFixed(1)}px round ${h2}px)` : ''; for (const { e, x, y } of g.o) { e.style.visibility = o < .05 ? 'hidden' : ''; if (o < .05) continue; put(e, X + (x - r.x) * K - x, yy - y, K); vis(e, o); }
+        continue;
+      }
+      const vu = r.to ? 1 - pas((v - (r.s === 'h1' ? .7 : .48)) / .22) : 1 - pas(v / (r.s === '.eyb' ? .42 : .5)); vis(r.e, vu); if (vu > 0) put(r.e, X - r.x, Y - r.y, K); // rien a deplacer quand on ne le voit pas
+      if (r.to) { // le petit texte apparait sur le grand, puis le grand s'efface ; la date d'abord, avant que le bouton n'arrive a sa hauteur
+        const o = pas((v - (r.s === 'h1' ? .5 : .28)) / .22); r.to.style.opacity = o.toFixed(3); if (!o) continue; const ks = K / r.k2; put(r.to, X - r.tx, Y + r.pb * K - r.ps * ks - r.ty, ks); }
+    }
+    ban.m.style.opacity = ban.g.style.opacity = fin ? 1 : 0;
+  },
+  // Une fiche plus haute ou plus basse (titre long, jeu jamais lance) ne doit pas faire sauter la liste affichee dessous
+  refresh() { const l = $('#lib'), a = this.on ? this.S2 : 0, t = l.scrollTop; this.measure(); if (a && this.on && t >= a && Math.abs(this.S2 - a) > .5) l.scrollTop = t + this.S2 - a; this.draw(); },
 };
 
 // ---------------------------------------------------------------- Demarrage
@@ -1661,9 +1725,9 @@ function sizeApp() { // En app installee, iOS annonce parfois une hauteur ampute
 }
 async function boot() {
   if (bureau) Bureau.init();
-  S = { ...DEF, ...(await DB.get('kv', 'settings') || {}) }; if (!WAVES.some(w => w[0] === S.wave)) S.wave = DEF.wave; if (!COLORS.some(c => c[0] === S.color)) S.color = DEF.color; $('.brand').innerHTML = LOGO + '<span style="color:#ffc46b">Preprod</span>'; await Dev.init(); Screen.init(); stageEvents(); keyEvents(); await Lib.init(); await document.fonts?.ready; await Theme.apply(); sizeApp(); Lib.refresh(); $('#boot')?.remove();
-  let rz = 0; addEventListener('resize', () => { sizeApp(); if (document.body.classList.contains('tv')) tvScale(true); Wall.place(); Wall.slide(); clearTimeout(rz); rz = setTimeout(() => Wall.sync(), 250); }); screen.orientation?.addEventListener?.('change', () => setTimeout(sizeApp, 120)); visualViewport?.addEventListener('resize', () => { if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) sizeApp(); }); document.addEventListener('fullscreenchange', () => { setTimeout(sizeApp, 60); if (!document.fullscreenElement && document.body.classList.contains('tv') && !Game.on) Lib.tv(false); });
-  $('#lib').addEventListener('scroll', () => { $('.bar').classList.toggle('stuck', $('.bar').getBoundingClientRect().top <= 1); Wall.slide(); }, { passive: true, capture: true });
+  S = { ...DEF, ...(await DB.get('kv', 'settings') || {}) }; if (!WAVES.some(w => w[0] === S.wave)) S.wave = DEF.wave; if (!COLORS.some(c => c[0] === S.color)) S.color = DEF.color; $('.brand').innerHTML = LOGO + '<span style="color:#ffc46b">Preprod</span>'; await Dev.init(); Screen.init(); stageEvents(); keyEvents(); await Lib.init(); await document.fonts?.ready; await Theme.apply(); Band.init(); sizeApp(); Lib.refresh(); $('#boot')?.remove();
+  let rz = 0; addEventListener('resize', () => { sizeApp(); if (document.body.classList.contains('tv')) tvScale(true); Wall.place(); Band.refresh(); clearTimeout(rz); rz = setTimeout(() => Wall.sync(), 250); }); screen.orientation?.addEventListener?.('change', () => setTimeout(sizeApp, 120)); visualViewport?.addEventListener('resize', () => { if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) sizeApp(); }); document.addEventListener('fullscreenchange', () => { setTimeout(sizeApp, 60); if (!document.fullscreenElement && document.body.classList.contains('tv') && !Game.on) Lib.tv(false); });
+  $('#lib').addEventListener('scroll', () => { const top = $('#lib').scrollTop, colle = Band.on ? top >= Band.S2 - 1 : $('.bar').getBoundingClientRect().top <= 1; Band.draw(top); $('.bar').classList.toggle('stuck', colle); const o = clamp(1 - top / 380, 0, 1); $('#bg').style.opacity = o; if (Wall.top !== o > .02) { Wall.top = o > .02; Wall.sync(); } }, { passive: true });
   document.addEventListener('visibilitychange', () => { Wall.sync(); if (document.hidden) { if (Game.on && !Game.paused) Game.menu(); Sync.push(); } else { Sync.beat(); if (Sound.ctx && Game.on) Sound.ctx.resume().catch(() => { }); } }); addEventListener('pagehide', () => { if (Game.on && !Game.paused) { Game.run(false); Game.w.postMessage({ t: 'state', key: Game.g.id + '|auto' }); } });
   addEventListener('popstate', () => { if (Game.on) { history.pushState({ jeu: 1 }, ''); if (Sheets.top()) Sheets.close(); else Game.menu(); } }); addEventListener('online', () => { Sync.push(); Wall.sync(); }); for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault());
   const drop = $('#drop'); let dn = 0; addEventListener('dragenter', e => { if (!Game.on && [...(e.dataTransfer?.types || [])].includes('Files')) { dn++; drop.hidden = false; } }); addEventListener('dragleave', () => { if (--dn <= 0) { dn = 0; drop.hidden = true; } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); dn = 0; drop.hidden = true; if (!Game.on && e.dataTransfer.files.length) Lib.import([...e.dataTransfer.files]); });
@@ -1671,7 +1735,8 @@ async function boot() {
   if (S.tv && innerWidth >= 760) { document.body.classList.add('tv'); tvScale(true); Lib.icons(); }
   await Pwa.init(); await Sync.init(); Lib.icons(); tidy(); if (bureau) bureau.dire('pret');
   if (DB.mem) $('.top').after(h('div.notice', null, ic('file', 24), h('div', null, h('b', null, 'Aperçu'), 'Le stockage est bloqué ici. Tu peux essayer la démo, mais rien n’est gardé et l’import est désactivé. Ouvre l’app dans ton navigateur pour jouer à tes jeux.')));
-  else if (isIOS && !standalone && !isLocal && !seen()) { const n = h('div.notice', null, ic('phoneadd', 24), h('div', null, h('b', null, 'Installe d’abord l’app'), 'Touche Partager, puis « Sur l’écran d’accueil ». Importe ensuite tes jeux depuis l’app installée.'), h('button.c', { 'aria-label': 'Masquer', onclick: () => { try { sessionStorage.setItem('inst', '1'); } catch { } n.remove(); } }, ic('x', 18))); $('.top').after(n); }
+  else if (isIOS && !standalone && !isLocal && !seen()) { const n = h('div.notice', null, ic('phoneadd', 24), h('div', null, h('b', null, 'Installe d’abord l’app'), 'Touche Partager, puis « Sur l’écran d’accueil ». Importe ensuite tes jeux depuis l’app installée.'), h('button.c', { 'aria-label': 'Masquer', onclick: () => { try { sessionStorage.setItem('inst', '1'); } catch { } n.remove(); Band.refresh(); } }, ic('x', 18))); $('.top').after(n); }
+  Band.refresh();
 }
 const seen = () => { try { return !!sessionStorage.getItem('inst'); } catch { return false; } };
 async function tidy() { // fichiers d'un import interrompu
