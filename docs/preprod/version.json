@@ -1,0 +1,11 @@
+{
+ "version": "2.1.3 pr\u00e9prod 1",
+ "build": "5019d8a7abf2",
+ "date": 1798631958,
+ "coque": 1,
+ "files": {
+  "index.html": "91479a689bab147e166e92f5faf2548e665c58f52104a6f18c4cafad9a4b1d98",
+  "fond/soie-large-08c36413.mp4": "08c36413304f8363d4d54d555b515d15ef1ea0748b810714936b76e4b6fe05eb",
+  "fond/soie-haut-009f3c25.mp4": "009f3c25e7815fd68a6de2e3d0b7d3f3e7d5233f6ca04a28093a17eb79c979f6"
+ }
+}
