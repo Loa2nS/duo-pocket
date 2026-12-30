@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Assemble Duo Pocket en un seul index.html autonome, plus les petits fichiers d'installation (PWA).
 
-Avec --preprod : la version d'essai, dans docs/preprod. Meme code, mais son adresse, son nom, son icone et ses donnees sont a part."""
+Avec --preprod : la version d'essai, dans dist/preprod (app/preprod.sh la met en ligne). Meme code, mais son adresse, son nom, son icone et ses donnees sont a part."""
 import base64, gzip, hashlib, json, os, re, shutil, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here); src = os.path.join(here, 'src'); out = os.path.join(root, 'docs')  # dossier publie par GitHub Pages
 VERSION = '2.2.0'; ENGINE_ID = 'desmume-1'
 rd = lambda p, m='r': open(p, m, **({} if 'b' in m else {'encoding': 'utf-8'})).read()
 b64 = lambda b: base64.b64encode(b).decode()
-PRE = '--preprod' in sys.argv; NUMERO = 3  # numero de la preprod : a augmenter a chaque mise en ligne d'essai
-if PRE: out += '/preprod'; VERSION += f' préprod {NUMERO}'
+PRE = '--preprod' in sys.argv; NUMERO = 4  # numero de la preprod : a augmenter a chaque mise en ligne d'essai
+if PRE: out = os.path.join(root, 'dist', 'preprod'); VERSION += f' préprod {NUMERO}'
 NOM = 'Duo Preprod' if PRE else 'Duo Pocket'
 # Les deux versions sont sur le meme site : le navigateur leur donnerait la meme base, les memes fichiers de jeu et le meme cache.
 # La preprod a donc ses propres noms partout. Elle refuse aussi de se relier aux vraies sauvegardes.
