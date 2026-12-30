@@ -80,7 +80,7 @@ Dans le stockage du navigateur ou de l'app installée, sur chaque appareil. L'ap
 | Dossier | Contenu |
 | --- | --- |
 | `docs/` | Le site publié par GitHub Pages. Produit par `app/build.py`, ne pas modifier à la main. |
-| `app/src/` | L'app : bibliothèque (`lib.js`), partie en cours (`play.js`), manettes (`pads.js`), synchronisation (`sync.js`), réglages (`settings.js`), moteur dans son propre fil (`engine.worker.js`), import (`import.worker.js`), styles (`style.css`). |
+| `app/src/` | L'app : bibliothèque (`lib.js`), bandeau du jeu choisi sur téléphone (`bandeau.js`), partie en cours (`play.js`), manettes (`pads.js`), synchronisation (`sync.js`), réglages (`settings.js`), moteur dans son propre fil (`engine.worker.js`), import (`import.worker.js`), styles (`style.css`). |
 | `desktop/` | L'application Mac et Windows (Electron). Elle contient la même page que le site, avec sa fenêtre, ses autorisations et ses mises à jour (`main.js`). |
 | `engine/` | Moteur DeSmuME modifié et son pont vers le navigateur (`port.cpp`). Les changements sont dans `duo-pocket.patch`. Version compilée dans `dist/`. |
 | `archive/` | Lecture des archives : libarchive et liblzma. |

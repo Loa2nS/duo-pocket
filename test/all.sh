@@ -10,6 +10,7 @@ run "encoche et barre d'accueil" env PROF=safe timeout 120 python3 t.py ios "$(c
 run "110 dispositions de touches" env PROF=over timeout 120 python3 t.py ios "$(cat over.txt)" --fresh
 run "pave tactile PS5" env PROF=hid timeout 120 python3 t.py mac "$(cat hid.txt)" --fresh
 for e in phone ios mac tv; do run "fond anime, $e" env PROF=fond timeout 120 python3 t.py $e "$(cat fond.txt)" --fresh; done
+for e in phone ios; do run "bandeau du jeu, $e" env PROF=bandeau timeout 170 python3 t.py $e "$(cat bandeau.txt)" --fresh; done
 run "hors ligne et mise a jour" env SW=1 PROF=pwa timeout 140 python3 t.py phone "$(cat pwa.txt)" --fresh
 run "fichier autonome" env URL="file://$PWD/../dist/Duo%20Pocket.html" PROF=file timeout 120 python3 t.py mac "$(cat file.txt)" --fresh
 run "synchronisation a deux appareils" timeout 500 python3 sync.py

@@ -45,6 +45,19 @@ button,input,select{font:inherit;color:inherit;border:0;background:none;border-r
 .empty{grid-column:1/-1;padding:34px 12px 44px;text-align:center;color:var(--mut)}.empty h3{color:#fff;font:600 19px/1.3 var(--fh);margin-bottom:6px}.empty .btn{margin-top:16px}
 #away{margin-top:34px}#away h3{font:600 16px/1.3 var(--fh);margin-bottom:4px}#away p{color:var(--mut);font-size:13.5px;margin-bottom:12px}.aw{display:flex;align-items:center;gap:12px;width:100%;padding:11px 0;border-top:1px solid rgba(255,255,255,.08);font-size:14.5px;text-align:left}.aw small{color:var(--dim);margin-left:auto;font-size:12.5px;white-space:nowrap}
 #hints{display:none}
+/* Bandeau du jeu choisi, telephone tenu droit (bandeau.js). --flou : hauteur que le systeme floute sous la barre d'etat */
+.ban{display:none}
+@media (max-width:759px) and (orientation:portrait){
+ #lib.pli{overflow-anchor:none;--ban:calc(var(--st) + var(--flou,8px) + 46px)}
+ .pli #hero{position:sticky;top:var(--y0,46px);z-index:6;pointer-events:none}.pli #hero button{pointer-events:auto}
+ .pli .cov,.pli .inf>:not(.go),.pli .go>*,.pli .tx>*{will-change:transform,opacity;transform-origin:0 0}.pli .cov{position:relative}
+ .pli .ban{display:flex;align-items:center;gap:12px;position:absolute;left:0;right:0;height:44px;visibility:hidden}.ban .mini{width:44px;height:44px;border-radius:10px;overflow:hidden;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.17)}.ban img{width:100%;height:100%;object-fit:cover;display:block}
+ .ban .tx{flex:1;min-width:0;visibility:visible}.ban b,.ban small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0}.ban b{font:700 16px/20px var(--f);letter-spacing:-.021em}.ban small{font-size:12.5px;line-height:16px;color:#dcdee1}
+ .ban .go2{width:38px;height:38px;border-radius:50%;background:#fff;color:#0d0e10;display:grid;place-items:center;flex:none;position:relative}.ban .go2::after{content:"";position:absolute;inset:-6px}.ban .go2:active{background:var(--acc)}
+ .pli #hero.bas .cov,.pli #hero.bas .inf,.pli #hero.bas .inf *{visibility:hidden!important}.pli #hero.bas .ban{visibility:visible}
+ .pli .bar{padding-top:var(--ban);margin-top:calc(26px + var(--st) + 4px - var(--ban));pointer-events:none}.pli .bar>*{pointer-events:auto}.pli .bar.stuck{background:rgba(12,13,15,.98);pointer-events:auto}
+ .pli #grid{align-content:start;min-height:calc(var(--H) - var(--ban) - var(--sb) - 129px)}.pli .tile{scroll-margin-top:calc(var(--ban) + 56px)}
+}
 .notice{display:flex;gap:12px;align-items:flex-start;background:rgba(30,33,34,.94);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px;font-size:14px;color:#dfe1e4}.notice b{color:#fff;display:block;margin-bottom:2px}.notice .ic{color:var(--acc);margin-top:1px}.notice button.c{margin:-4px -4px 0 auto;width:32px;height:32px;display:grid;place-items:center;color:var(--mut);flex:none}
 /* Boutons, feuilles */
 .btn{height:46px;padding:0 20px;border-radius:23px;background:#2b2d31;border:1px solid rgba(255,255,255,.13);font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:#fff}.btn.main{background:#fff;color:#0d0e10;border-color:#fff}.btn.danger{background:#5b2329;border-color:#7a3038}.btn.s{height:38px;font-size:14px;padding:0 15px}

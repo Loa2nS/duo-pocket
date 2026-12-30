@@ -7,7 +7,7 @@ here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here);
 VERSION = '2.1.3'; ENGINE_ID = 'desmume-1'
 rd = lambda p, m='r': open(p, m, **({} if 'b' in m else {'encoding': 'utf-8'})).read()
 b64 = lambda b: base64.b64encode(b).decode()
-PRE = '--preprod' in sys.argv; NUMERO = 2  # numero de la preprod : a augmenter a chaque mise en ligne d'essai
+PRE = '--preprod' in sys.argv; NUMERO = 3  # numero de la preprod : a augmenter a chaque mise en ligne d'essai
 if PRE: out += '/preprod'; VERSION += f' préprod {NUMERO}'
 NOM = 'Duo Preprod' if PRE else 'Duo Pocket'
 # Les deux versions sont sur le meme site : le navigateur leur donnerait la meme base, les memes fichiers de jeu et le meme cache.
@@ -50,7 +50,7 @@ for fam, f, rng in (('DM Sans', 'dm-sans-latin-wght-normal.woff2', None), ('DM S
     w = '100 1000' if fam == 'DM Sans' else '300 700'
     fonts += f"@font-face{{font-family:'{fam}';font-style:normal;font-weight:{w};font-display:block;src:url(data:font/woff2;base64,{b64(rd(npm + '/' + f, 'rb'))}) format('woff2');{'unicode-range:' + rng if rng else 'unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'}}}\n"
 fonds = {k: rd(f'{art}/soie-{k}.mp4', 'rb') for k in ('large', 'haut')}; noms = {k: f'fond/soie-{k}-{hashlib.sha256(b).hexdigest()[:8]}.mp4' for k, b in fonds.items()}  # nom lie au contenu : garde sur l'appareil tant qu'il ne change pas
-js = f"'use strict';\nconst VERSION='{VERSION}',ENGINE_ID='{ENGINE_ID}',FOND=__FOND__;\n" + '\n'.join([db] + [S(n) for n in ('util.js', 'play.js', 'pads.js', 'sync.js', 'settings.js', 'lib.js', 'boot.js')])
+js = f"'use strict';\nconst VERSION='{VERSION}',ENGINE_ID='{ENGINE_ID}',FOND=__FOND__;\n" + '\n'.join([db] + [S(n) for n in ('util.js', 'play.js', 'pads.js', 'sync.js', 'settings.js', 'lib.js', 'bandeau.js', 'boot.js')])
 def verify(name, code):  # une erreur de syntaxe arrete l'assemblage
     r = subprocess.run(['node', '--check', '-'], input=code, capture_output=True, text=True)
     if r.returncode: sys.exit(f'{name} : {r.stderr[:1500]}')
