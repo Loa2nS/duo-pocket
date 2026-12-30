@@ -1,0 +1,21 @@
+import json,subprocess
+# La version utilisee et la preprod dans le meme navigateur : rien ne doit passer de l'une a l'autre (lance par preprod.sh)
+SITE=os.environ['SITE']; P=URL; Q=URL+'preprod/'; R=[]
+def T(n,ok,d=''): R.append(bool(ok)); print(('ok     ' if ok else 'ECHEC  ')+n,'' if ok else d,flush=True)
+marque=lambda: ev("document.querySelector('.brand')?.innerText.trim()")
+def photo(rep): return json.loads(ev("""async rep=>{const o={};for(const s of ['games','saves','states','covers','roms'])o[s]=(await DB.keys(s)).sort();const e=[];for(const k of o.states)e.push(await sha256((await DB.get('states',k)).gz));o.reprises=e;const f=[];try{for await(const [m,x] of (await (await navigator.storage.getDirectory()).getDirectoryHandle(rep)).entries())f.push(m+':'+(await x.getFile()).size)}catch{}o.fichiers=f.sort();return JSON.stringify(o)}""",rep))
+def jouer(debut): ev("t=>Lib.play([...Lib.games.values()].find(g=>!g.demo&&g.title.startsWith(t)).id)",debut); pg.wait_for_function('Game.on',timeout=20000); w(1200); r=ev('Game.resumed'); ev('Game.leave(true)'); w(1500); return r
+def nouvelle(d,b): h=json.load(open(f'{SITE}/{d}version.json'))['build']; subprocess.run(['sed','-i',f's/{h}/{b}/g',f'{SITE}/{d}index.html',f'{SITE}/{d}sw.js'],check=True); ev("navigator.serviceWorker.getRegistration().then(r=>r.update())"); pg.wait_for_function('Pwa.wait',timeout=20000); ev('Pwa.apply()'); w(3500); return ev("document.querySelector('meta[name=build]').content")==b
+pg.goto(P); pg.wait_for_function('Pwa.ready',timeout=20000); w(500); imp(['@/test/DuoTest.nds','@/test/Blimp.nds']); w(600); ev('Sheets.closeAll()'); jouer('Blimp'); pg.reload(); w(2500); A=photo('roms')
+T('version utilisee : deux jeux et une partie en cours',len(A['games'])==2 and len(A['fichiers'])==2 and len(A['states'])==1,A)
+pg.goto(Q); pg.wait_for_function("document.querySelector('.brand')?.innerText.trim()==='Preprod'",timeout=25000); w(2000); T('premiere visite : la preprod remplace la page gardee en cache',pg.title()=='Duo Preprod')
+B=photo('roms-preprod'); T('la preprod demarre vide',not B['games'] and not B['fichiers'],B); T('memoire partagee disponible pour le son',ev('crossOriginIsolated'))
+imp(['@/test/roms/01.nds','@/test/DuoTest.nds']); w(600); ev('Sheets.closeAll()'); jouer(''); T('la preprod garde ses jeux chez elle',len(photo('roms-preprod')['fichiers'])==2 and photo('roms')['fichiers']==A['fichiers'])
+k='github_pat_'+'x'*40; c1="DUO1-"+__import__('base64').b64encode(json.dumps({'r':'compte/duo-pocket-sauvegardes','t':k}).encode()).decode(); non=lambda r,j: 'préprod' in ev("([r,j])=>Sync.link(r,j).then(()=>'',e=>e.message)",[r,j])
+T('elle refuse les vraies sauvegardes, par le nom ou par le code',non('compte/duo-pocket-sauvegardes',k) and non('',c1))
+ev("(async()=>{for(const g of [...Lib.games.values()])if(!g.demo)await DB.del('games',g.id)})()"); pg.reload(); w(2500); T('vider la preprod ne vide qu elle',not photo('roms-preprod')['fichiers'] and photo('roms')['fichiers']==A['fichiers'])
+T('nouvelle preprod : « Relancer » l applique',nouvelle('preprod/','111111111111')); pg.goto(P); w(2500); T('retour a la version utilisee : tout est identique',marque()=='Duo Pocket' and photo('roms')==A,photo('roms'))
+T('nouvelle version utilisee : « Relancer » l applique',nouvelle('','222222222222')); T('la partie se reprend',jouer('Blimp'))
+K=ev("caches.keys()"); T('chacune garde son cache',{'duo-pocket-222222222222','duo-preprod-page-111111111111'}<=set(K),K); pg.goto(Q); w(400); T('visite suivante : la preprod tout de suite',marque()=='Preprod')
+c.set_offline(True); pg.reload(); w(2000); a=marque(); pg.goto(P); w(2000); T('hors ligne, les deux s ouvrent',a=='Preprod' and marque()=='Duo Pocket')
+print(sum(R),'sur',len(R),'reussis' if all(R) else 'ECHEC'); log.clear()

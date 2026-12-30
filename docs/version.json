@@ -1,10 +1,10 @@
 {
- "version": "2.1.3",
- "build": "f57d46e3a35d",
- "date": 1798596973,
+ "version": "2.2.0",
+ "build": "c47c4442c258",
+ "date": 1798650285,
  "coque": 1,
  "files": {
-  "index.html": "55b28a3f5b9bdcdb5abb63f1e79210d4bc2b09ca7beb74396088149233074493",
+  "index.html": "39757f15f0a8c9d09de3cd0576a0f520710ff6b6555b432b975ccbc5a90483d8",
   "fond/soie-large-08c36413.mp4": "08c36413304f8363d4d54d555b515d15ef1ea0748b810714936b76e4b6fe05eb",
   "fond/soie-haut-009f3c25.mp4": "009f3c25e7815fd68a6de2e3d0b7d3f3e7d5233f6ca04a28093a17eb79c979f6"
  }
