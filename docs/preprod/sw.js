@@ -1,5 +1,5 @@
 // Hors ligne : l'app entiere tient dans quelques fichiers, gardes sur l'appareil.
-const B = 'e9afda88e535', V = 'duo-preprod-page-' + B, FILES = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const B = 'accbf0ee8a3a', V = 'duo-preprod-page-' + B, FILES = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 async function fill() {
   const c = await caches.open(V), get = async f => { const r = await fetch(new Request(`${f}?b=${B}`, { cache: 'reload' })); if (!r.ok) throw new Error(f); return r; };
   // Le serveur peut servir l'ancienne page quelques minutes apres une publication : dans ce cas on echoue, et le navigateur reessaie plus tard.
