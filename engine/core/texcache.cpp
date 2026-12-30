@@ -1188,8 +1188,12 @@ void NDSTextureUnpack4x4(const size_t srcSize, const u32 *__restrict srcData, co
 			const u8  mode			= pal1>>14;
 			CACHE_ALIGN u32 tmp_col[4];
 			
-			tmp_col[0] = COLOR555TO8888_OPAQUE( PAL4X4(pal1offset) );
-			tmp_col[1] = COLOR555TO8888_OPAQUE( PAL4X4(pal1offset+1) );
+			//Duo Pocket: the console mixes the two colors with 5 bits per channel. Mixing them with 8 bits rounds differently.
+			const u32 c0			= PAL4X4(pal1offset);
+			const u32 c1			= PAL4X4(pal1offset+1);
+			
+			tmp_col[0] = COLOR555TO8888_OPAQUE(c0);
+			tmp_col[1] = COLOR555TO8888_OPAQUE(c1);
 			
 			switch (mode)
 			{
@@ -1199,19 +1203,14 @@ void NDSTextureUnpack4x4(const size_t srcSize, const u32 *__restrict srcData, co
 					break;
 					
 				case 1:
-#ifdef MSB_FIRST
-					tmp_col[2]	= ( (((tmp_col[0] & 0xFF000000) >> 1)+((tmp_col[1] & 0xFF000000)  >> 1)) & 0xFF000000 ) |
-					              ( (((tmp_col[0] & 0x00FF0000)      + (tmp_col[1] & 0x00FF0000)) >> 1)  & 0x00FF0000 ) |
-					              ( (((tmp_col[0] & 0x0000FF00)      + (tmp_col[1] & 0x0000FF00)) >> 1)  & 0x0000FF00 ) |
-					              0x000000FF;
-					tmp_col[3]	= 0x00000000;
-#else
-					tmp_col[2]	= ( (((tmp_col[0] & 0x00FF00FF) + (tmp_col[1] & 0x00FF00FF)) >> 1) & 0x00FF00FF ) |
-					              ( (((tmp_col[0] & 0x0000FF00) + (tmp_col[1] & 0x0000FF00)) >> 1) & 0x0000FF00 ) |
-					              0xFF000000;
-					tmp_col[3]	= 0x00000000;
-#endif
+				{
+					const u32 mix	= ( (((c0 & 0x7C1F) + (c1 & 0x7C1F)) >> 1) & 0x7C1F ) |
+					                  ( (((c0 & 0x03E0) + (c1 & 0x03E0)) >> 1) & 0x03E0 );
+					
+					tmp_col[2] = COLOR555TO8888_OPAQUE(mix);
+					tmp_col[3] = 0x00000000;
 					break;
+				}
 					
 				case 2:
 					tmp_col[2] = COLOR555TO8888_OPAQUE( PAL4X4(pal1offset+2) );
@@ -1220,28 +1219,10 @@ void NDSTextureUnpack4x4(const size_t srcSize, const u32 *__restrict srcData, co
 					
 				case 3:
 				{
-#ifdef MSB_FIRST
-					const u32 r0	= (tmp_col[0]>>24) & 0x000000FF;
-					const u32 r1	= (tmp_col[1]>>24) & 0x000000FF;
-					const u32 g0	= (tmp_col[0]>>16) & 0x000000FF;
-					const u32 g1	= (tmp_col[1]>>16) & 0x000000FF;
-					const u32 b0	= (tmp_col[0]>> 8) & 0x000000FF;
-					const u32 b1	= (tmp_col[1]>> 8) & 0x000000FF;
-#else
-					const u32 r0	=  tmp_col[0]      & 0x000000FF;
-					const u32 r1	=  tmp_col[1]      & 0x000000FF;
-					const u32 g0	= (tmp_col[0]>> 8) & 0x000000FF;
-					const u32 g1	= (tmp_col[1]>> 8) & 0x000000FF;
-					const u32 b0	= (tmp_col[0]>>16) & 0x000000FF;
-					const u32 b1	= (tmp_col[1]>>16) & 0x000000FF;
-#endif
-					
-					const u16 tmp1	= (  (r0*5 + r1*3)>>6) |
-					                  ( ((g0*5 + g1*3)>>6) <<  5 ) |
-					                  ( ((b0*5 + b1*3)>>6) << 10 );
-					const u16 tmp2	= (  (r0*3 + r1*5)>>6) |
-					                  ( ((g0*3 + g1*5)>>6) <<  5 ) |
-					                  ( ((b0*3 + b1*5)>>6) << 10 );
+					const u32 tmp1	= ( (((c0 & 0x7C1F)*5 + (c1 & 0x7C1F)*3) >> 3) & 0x7C1F ) |
+					                  ( (((c0 & 0x03E0)*5 + (c1 & 0x03E0)*3) >> 3) & 0x03E0 );
+					const u32 tmp2	= ( (((c0 & 0x7C1F)*3 + (c1 & 0x7C1F)*5) >> 3) & 0x7C1F ) |
+					                  ( (((c0 & 0x03E0)*3 + (c1 & 0x03E0)*5) >> 3) & 0x03E0 );
 					
 					tmp_col[2] = COLOR555TO8888_OPAQUE(tmp1);
 					tmp_col[3] = COLOR555TO8888_OPAQUE(tmp2);

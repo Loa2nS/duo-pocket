@@ -71,7 +71,7 @@ Dans le stockage du navigateur ou de l'app installée, sur chaque appareil. L'ap
 ## Limites connues
 
 - Le moteur est DeSmuME, et non melonDS comme dans les versions précédentes. Les fichiers `.sav` passent de l'un à l'autre ; les points de reprise `.duo` des anciennes versions, non.
-- Les jeux du commerce n'ont pas été testés pendant le développement. La compatibilité dépend de DeSmuME et peut varier d'un jeu à l'autre.
+- Très peu de jeux du commerce ont été essayés pendant le développement. La compatibilité dépend de DeSmuME et peut varier d'un jeu à l'autre.
 - Pas de Wi-Fi ni de jeu à plusieurs entre consoles.
 - Le micro est simulé par une commande de souffle.
 
@@ -86,7 +86,7 @@ Dans le stockage du navigateur ou de l'app installée, sur chaque appareil. L'ap
 | `archive/` | Lecture des archives : libarchive et liblzma. |
 | `art/`, `fonts/` | Fonds, dont la boucle vidéo, icônes, démo, polices. |
 | `test/` | Tests automatiques, dont une synchronisation à deux appareils contre un faux GitHub. |
-| `test/rendu/` | Banc d'essai du rendu 3D : 200 scènes sur cartouche de test (`scenes.py`), rejouées dans le moteur (`moteurs.mjs`) et comparées à une référence (`compare.py`). |
+| `test/rendu/` | Banc d'essai du rendu 3D : 200 scènes sur cartouche de test (`scenes.py`), rejouées dans le moteur (`moteurs.mjs`) et comparées à une référence (`compare.py`). `LISSAGE=1` produit les mêmes scènes avec les bords lissés. |
 
 ```sh
 python3 app/build.py                        # assemble docs/ et dist/Duo Pocket.html

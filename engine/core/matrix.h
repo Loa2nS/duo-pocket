@@ -112,12 +112,20 @@ void MatrixTranslate(s32 (&__restrict mtx)[16], const s32 (&__restrict vec)[4]);
 void MatrixScale(s32 (&__restrict mtx)[16], const s32 (&__restrict vec)[4]);
 void MatrixMultiply(s32 (&__restrict mtxA)[16], const s32 (&__restrict mtxB)[16]);
 
+//Duo Pocket: compiled for the web, the SSE conversions below go through several slow steps. WebAssembly has the instruction.
+#ifdef __wasm_simd128__
+	#define DUO_TRUNCATE_F32(x) __builtin_wasm_trunc_saturate_s_i32_f32(x)
+	#define DUO_TRUNCATE_F64(x) __builtin_wasm_trunc_saturate_s_i32_f64(x)
+#endif
+
 //these functions are an unreliable, inaccurate floor.
 //it should only be used for positive numbers
 //this isnt as fast as it could be if we used a visual c++ intrinsic, but those appear not to be universally available
 FORCEINLINE u32 u32floor(float f)
 {
-#ifdef ENABLE_SSE2
+#ifdef DUO_TRUNCATE_F32
+	return (u32)DUO_TRUNCATE_F32(f);
+#elif defined(ENABLE_SSE2)
 	return (u32)_mm_cvtt_ss2si(_mm_set_ss(f));
 #else
 	return (u32)f;
@@ -125,7 +133,9 @@ FORCEINLINE u32 u32floor(float f)
 }
 FORCEINLINE u32 u32floor(double d)
 {
-#ifdef ENABLE_SSE2
+#ifdef DUO_TRUNCATE_F64
+	return (u32)DUO_TRUNCATE_F64(d);
+#elif defined(ENABLE_SSE2)
 	return (u32)_mm_cvttsd_si32(_mm_set_sd(d));
 #else
 	return (u32)d;
@@ -136,7 +146,9 @@ FORCEINLINE u32 u32floor(double d)
 //be sure that the results are the same thing as floorf!
 FORCEINLINE s32 s32floor(float f)
 {
-#ifdef ENABLE_SSE2
+#ifdef DUO_TRUNCATE_F32
+	return DUO_TRUNCATE_F32(floorf(f));
+#elif defined(ENABLE_SSE2)
 	return _mm_cvtss_si32( _mm_add_ss(_mm_set_ss(-0.5f),_mm_add_ss(_mm_set_ss(f), _mm_set_ss(f))) ) >> 1;
 #else
 	return (s32)floorf(f);

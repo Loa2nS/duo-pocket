@@ -58,6 +58,10 @@
 #include <emmintrin.h>
 #endif
 
+#ifdef __wasm_simd128__
+#include <wasm_simd128.h>
+#endif
+
 #include "matrix.h"
 #include "render3D.h"
 #include "MMU.h"
@@ -82,7 +86,30 @@ template<typename T> T _max(T a, T b, T c) { return max(max(a,b),c); }
 template<typename T> T _min(T a, T b, T c, T d) { return min(_min(a,b,d),c); }
 template<typename T> T _max(T a, T b, T c, T d) { return max(_max(a,b,d),c); }
 
+//DUO POCKET: coverage of a pixel that no edge crosses, in steps of the console
+#define FULL_COVERAGE 31
+
+//DUO POCKET: rounding errors in the depth of two polygons that touch
+#define SURFACE_TOLERANCE 24
+
+//DUO POCKET: pixel turned into an outline by the edge marking: half of it, with a mark
+#define OUTLINE_COVERAGE 0x90
+
+static u32 inverse_table[64]; // DUO POCKET: 65536 / n, rounded up
+
 static u8 modulate_table[64][64];
+
+#ifdef ENABLE_SSE2
+//DUO POCKET: same as _mm_cvttps_epi32, which gets very slow once compiled for the web (one number at a time)
+static FORCEINLINE __m128i TruncateFour(const __m128 a)
+{
+#ifdef __wasm_simd128__
+	return (__m128i)wasm_i32x4_trunc_sat_f32x4((v128_t)a);
+#else
+	return _mm_cvttps_epi32(a);
+#endif
+}
+#endif
 static u8 decal_table[32][64][64];
 
 ////optimized float floor useful in limited cases
@@ -612,9 +639,9 @@ FORCEINLINE void RasterizerUnit<RENDERER>::_pixel(const POLYGON_ATTR polyAttr, c
 	}
 
 	//perspective-correct the colors
-	r = (r * w) + 0.5f;
-	g = (g * w) + 0.5f;
-	b = (b * w) + 0.5f;
+	r = max(0.0f, r * w);
+	g = max(0.0f, g * w);
+	b = max(0.0f, b * w);
 	
 	//this is a HACK:
 	//we are being very sloppy with our interpolation precision right now
@@ -643,6 +670,9 @@ FORCEINLINE void RasterizerUnit<RENDERER>::_pixel(const POLYGON_ATTR polyAttr, c
 		dstAttributeIsTranslucentPoly = isTranslucent;
 		dstAttributeIsFogged = polyAttr.Fog_Enable;
 		dstColor = shaderOutput;
+		
+		if (this->_smooth)
+			this->_softRender->_coverage[fragmentIndex] = FULL_COVERAGE;
 	}
 	else
 	{
@@ -688,6 +718,22 @@ void RasterizerUnit<RENDERER>::_SetEqualTolerance(const edge_fx_fl *pLeft, const
 		const float slope = (fabsf(dzdx) + fabsf(pLeft->z.step - (dzdx * edgeSlope))) * 16777216.0f * pixel;
 		this->_equalTolerance = DEPTH_EQUALS_TEST_TOLERANCE_Z + (s32)min(slope, 65536.0f);
 	}
+}
+
+template<bool RENDERER>
+FORCEINLINE void RasterizerUnit<RENDERER>::_NeedTolerance()
+{
+	if (this->_isToleranceKnown)
+		return;
+	
+	const size_t framebufferHeight = this->_softRender->GetFramebufferHeight();
+	this->_SetEqualTolerance(this->_toleranceEdges[0], this->_toleranceEdges[1], this->_toleranceSlope[0], this->_toleranceSlope[1], framebufferHeight);
+	
+	//what is left once the margin of the console is removed is the slope over one console pixel
+	const float slope = (float)(this->_equalTolerance - ((gfx3d.renderState.wbuffer) ? DEPTH_EQUALS_TEST_TOLERANCE : DEPTH_EQUALS_TEST_TOLERANCE_Z));
+	const float pixelSlope = slope * 1.5f * (float)GPU_FRAMEBUFFER_NATIVE_HEIGHT / (float)framebufferHeight;
+	this->_surfaceTolerance = SURFACE_TOLERANCE + (s32)min(pixelSlope, this->_surfaceSlopeLimit);
+	this->_isToleranceKnown = true;
 }
 
 //draws a single scanline
@@ -813,7 +859,7 @@ FORCEINLINE void RasterizerUnit<RENDERER>::_drawscanline(const POLYGON_ATTR poly
 #ifdef ENABLE_SSE2
 
 template<bool RENDERER> template<bool ISFRONTFACING, bool ISSHADOWPOLYGON>
-FORCEINLINE void RasterizerUnit<RENDERER>::_pixel_SSE2(const POLYGON_ATTR polyAttr, const bool isTranslucent, const size_t fragmentIndex, FragmentColor &dstColor, const __m128 &srcColorf, float invu, float invv, float z, float w)
+FORCEINLINE void RasterizerUnit<RENDERER>::_pixel_SSE2(const POLYGON_ATTR polyAttr, const bool isTranslucent, const size_t fragmentIndex, FragmentColor &dstColor, const __m128 &srcColorf, float invu, float invv, float z, float w, const bool isCoverageKept)
 {
 	FragmentColor newDstColor32;
 	FragmentColor shaderOutput;
@@ -913,10 +959,10 @@ FORCEINLINE void RasterizerUnit<RENDERER>::_pixel_SSE2(const POLYGON_ATTR polyAt
 	
 	//perspective-correct the colors
 	const __m128 perspective = _mm_set_ps(31.0f, w, w, w);
-	__m128 newColorf = _mm_add_ps( _mm_mul_ps(srcColorf, perspective), _mm_set1_ps(0.5f) );
+	__m128 newColorf = _mm_add_ps( _mm_mul_ps(srcColorf, perspective), _mm_set_ps(0.5f, 0.0f, 0.0f, 0.0f) );
 	newColorf = _mm_max_ps(newColorf, _mm_setzero_ps());
 	
-	__m128i cvtColor32 = _mm_cvttps_epi32(newColorf);
+	__m128i cvtColor32 = TruncateFour(newColorf);
 	cvtColor32 = _mm_min_epu8(cvtColor32, _mm_set_epi32(0x1F, 0x3F, 0x3F, 0x3F));
 	cvtColor32 = _mm_packus_epi16(cvtColor32, _mm_setzero_si128());
 	cvtColor32 = _mm_packus_epi16(cvtColor32, _mm_setzero_si128());
@@ -941,6 +987,9 @@ FORCEINLINE void RasterizerUnit<RENDERER>::_pixel_SSE2(const POLYGON_ATTR polyAt
 		dstAttributeIsTranslucentPoly = isTranslucent;
 		dstAttributeIsFogged = polyAttr.Fog_Enable;
 		dstColor = shaderOutput;
+		
+		if (!isCoverageKept && this->_smooth)
+			this->_softRender->_coverage[fragmentIndex] = FULL_COVERAGE;
 	}
 	else
 	{
@@ -964,6 +1013,211 @@ FORCEINLINE void RasterizerUnit<RENDERER>::_pixel_SSE2(const POLYGON_ATTR polyAt
 	//depth writing
 	if (isOpaquePixel || polyAttr.TranslucentDepthWrite_Enable)
 		dstAttributeDepth = newDepth;
+}
+
+//DUO POCKET: when an edge crosses the pixel, what shows underneath has to be drawn on as well.
+template<bool RENDERER> template<bool ISFRONTFACING, bool ISSHADOWPOLYGON>
+FORCEINLINE void RasterizerUnit<RENDERER>::_fragment(const POLYGON_ATTR polyAttr, const bool isTranslucent, const size_t fragmentIndex, FragmentColor *dstColor, const __m128 &srcColorf, float invu, float invv, float z, float w)
+{
+	this->_pixel_SSE2<ISFRONTFACING, ISSHADOWPOLYGON>(polyAttr, isTranslucent, fragmentIndex, dstColor[fragmentIndex], srcColorf, invu, invv, z, w);
+	
+	if (this->_smooth && (this->_softRender->_coverage[fragmentIndex] != FULL_COVERAGE))
+	{
+		this->_pixel_SSE2<ISFRONTFACING, ISSHADOWPOLYGON>(polyAttr, isTranslucent, fragmentIndex + this->_softRender->_underOffset, this->_softRender->_colorUnder[fragmentIndex], srcColorf, invu, invv, z, w);
+	}
+}
+
+#ifdef ENABLE_SSE4_1
+
+//Four texture coordinates, along one direction: see SoftRasterizerTexture::GetRenderSamplerCoordinates
+static FORCEINLINE __m128i WrapTexels(const __m128i texel, const bool isRepeated, const bool isFlipped, const s32 size)
+{
+	const __m128i last = _mm_set1_epi32(size - 1);
+	
+	if (!isRepeated)
+		return _mm_max_epi32(_mm_setzero_si128(), _mm_min_epi32(texel, last));
+	
+	if (!isFlipped)
+		return _mm_and_si128(texel, last);
+	
+	const __m128i all = _mm_set1_epi32((size * 2) - 1);
+	const __m128i wrapped = _mm_and_si128(texel, all);
+	return _mm_xor_si128(wrapped, _mm_and_si128(_mm_cmpgt_epi32(wrapped, last), all));
+}
+
+//Writes the bytes picked by the mask
+static FORCEINLINE void WriteFour(u8 *dst, const u8 value, const u32 mask)
+{
+	const u32 four = (u32)value * 0x01010101;
+	
+	if (mask == 0xFFFFFFFF)
+	{
+		memcpy(dst, &four, 4);
+	}
+	else
+	{
+		u32 old;
+		memcpy(&old, dst, 4);
+		old = (old & ~mask) | (four & mask);
+		memcpy(dst, &old, 4);
+	}
+}
+
+#endif // ENABLE_SSE4_1
+
+//DUO POCKET: most of the pixels of a scene lie inside plain opaque polygons. This draws them four at a time, with exactly the
+//result of _pixel_SSE2. The hidden ones, which are numerous, cost nothing but a comparison.
+//Moves "coord" and "color" forward, and returns the number of pixels done. The caller draws the last ones.
+template<bool RENDERER> template<bool ISFRONTFACING, bool ISSMOOTH>
+size_t RasterizerUnit<RENDERER>::_spanOpaque(const POLYGON_ATTR polyAttr, const size_t first, FragmentColor *dstColor, const size_t length, __m128 &coord, __m128 &color, const __m128 coordStep, const __m128 colorStep)
+{
+	size_t done = 0;
+	
+#ifdef ENABLE_SSE4_1
+	const SoftRasterizerRenderer &render = *this->_softRender;
+	
+	if ( (length < 4) || (polyAttr.Mode != POLYGON_MODE_MODULATE) || (polyAttr.Alpha != 0x1F) || polyAttr.DepthEqualTest_Enable || render._enableFragmentSamplingHack )
+		return 0;
+	
+	const FragmentAttributesBuffer &attr = *render._framebufferAttributes;
+	u32 *const depthBuffer = attr.depth;
+	u8 *const opaquePolyID = attr.opaquePolyID;
+	u8 *const translucentPolyID = attr.translucentPolyID;
+	u8 *const isTranslucentPoly = attr.isTranslucentPoly;
+	u8 *const isFogged = attr.isFogged;
+	u8 *const polyFacing = attr.polyFacing;
+	const u8 *const coverage = (ISSMOOTH) ? render._coverage : NULL;
+	
+	const bool isWBuffer = (gfx3d.renderState.wbuffer != 0);
+	const s32 alphaRef = (render.currentRenderState->enableAlphaTest) ? render.currentRenderState->alphaTestRef : 0;
+	
+	const SoftRasterizerTexture &texture = *this->_currentTexture;
+	const bool isTextured = texture.IsSamplingEnabled();
+	const u32 *const textureData = this->_currentTexture->GetRenderData();
+	const s32 textureWidth = texture.GetRenderWidth();
+	const s32 textureHeight = texture.GetRenderHeight();
+	const __m128i textureShift = _mm_cvtsi32_si128(texture.GetRenderWidthShift());
+	const u32 wrapMode = this->_textureWrapMode;
+	const __m128 scaleS = _mm_set1_ps(this->_textureScaleS);
+	const __m128 scaleT = _mm_set1_ps(this->_textureScaleT);
+	const __m128 nudge = _mm_set1_ps(1.0f / 512.0f); // see _sample
+	
+	for (; done + 4 <= length; done += 4)
+	{
+		const size_t adr = first + done;
+		const __m128 coord0 = coord, coord1 = _mm_add_ps(coord0, coordStep), coord2 = _mm_add_ps(coord1, coordStep), coord3 = _mm_add_ps(coord2, coordStep);
+		const __m128 color0 = color, color1 = _mm_add_ps(color0, colorStep), color2 = _mm_add_ps(color1, colorStep), color3 = _mm_add_ps(color2, colorStep);
+		coord = _mm_add_ps(coord3, coordStep);
+		color = _mm_add_ps(color3, colorStep);
+		
+		const __m128 high0 = _mm_unpackhi_ps(coord0, coord1), high1 = _mm_unpackhi_ps(coord2, coord3); // z z 1/w 1/w
+		const __m128 w = _mm_div_ps(_mm_set1_ps(1.0f), _mm_movehl_ps(high1, high0));
+		
+		bool isPlain = true;
+		
+		if (ISSMOOTH)
+		{
+			u32 four;
+			memcpy(&four, coverage + adr, 4);
+			isPlain = (four == (FULL_COVERAGE * 0x01010101));
+		}
+		
+		if (isPlain)
+		{
+			const __m128i depth = (isWBuffer) ? TruncateFour(_mm_mul_ps(w, _mm_set1_ps(4096.0f))) : _mm_slli_epi32(TruncateFour(_mm_mul_ps(_mm_movelh_ps(high0, high1), _mm_set1_ps(4194303.0f))), 2);
+			const __m128i oldDepth = _mm_loadu_si128((__m128i *)(depthBuffer + adr));
+			const __m128i oldColor = _mm_loadu_si128((__m128i *)(dstColor + adr));
+			__m128i isVisible = _mm_cmplt_epi32(depth, oldDepth);
+			
+			if (ISFRONTFACING)
+			{
+				const __m128i isEqual = _mm_cmpeq_epi32(depth, oldDepth);
+				if (_mm_movemask_epi8(isEqual) != 0)
+				{
+					s32 four;
+					memcpy(&four, polyFacing + adr, 4);
+					const __m128i facing = _mm_cvtepu8_epi32(_mm_cvtsi32_si128(four));
+					const __m128i isOverBack = _mm_and_si128(_mm_cmpeq_epi32(facing, _mm_set1_epi32(PolyFacing_Back)), _mm_cmpeq_epi32(_mm_srli_epi32(oldColor, 24), _mm_set1_epi32(0x1F)));
+					isVisible = _mm_or_si128(isVisible, _mm_and_si128(isEqual, isOverBack));
+				}
+			}
+			
+			//out of range: a huge unsigned number for _pixel_SSE2
+			isVisible = _mm_and_si128(isVisible, _mm_cmpgt_epi32(depth, _mm_set1_epi32(-1)));
+			
+			if (_mm_movemask_epi8(isVisible) == 0)
+				continue;
+			
+			__m128i texel = _mm_set1_epi32(0x1F3F3F3F);
+			
+			if (isTextured)
+			{
+				const __m128 low0 = _mm_unpacklo_ps(coord0, coord1), low1 = _mm_unpacklo_ps(coord2, coord3); // u u v v
+				const __m128 u = _mm_mul_ps(_mm_add_ps(_mm_mul_ps(_mm_movelh_ps(low0, low1), w), nudge), scaleS);
+				const __m128 v = _mm_mul_ps(_mm_add_ps(_mm_mul_ps(_mm_movehl_ps(low1, low0), w), nudge), scaleT);
+				const __m128i iu = WrapTexels(TruncateFour(_mm_floor_ps(u)), (wrapMode & 1) != 0, (wrapMode & 4) != 0, textureWidth);
+				const __m128i iv = WrapTexels(TruncateFour(_mm_floor_ps(v)), (wrapMode & 2) != 0, (wrapMode & 8) != 0, textureHeight);
+				const __m128i index = _mm_add_epi32(_mm_sll_epi32(iv, textureShift), iu);
+				
+				texel = _mm_setr_epi32(textureData[_mm_extract_epi32(index, 0)], textureData[_mm_extract_epi32(index, 1)], textureData[_mm_extract_epi32(index, 2)], textureData[_mm_extract_epi32(index, 3)]);
+			}
+			
+			const __m128i alpha = _mm_srli_epi32(texel, 24);
+			isVisible = _mm_and_si128(isVisible, _mm_cmpgt_epi32(alpha, _mm_set1_epi32(alphaRef)));
+			
+			if (_mm_movemask_epi8(isVisible) == 0)
+				continue;
+			
+			if (_mm_movemask_epi8(_mm_andnot_si128(_mm_cmpeq_epi32(alpha, _mm_set1_epi32(0x1F)), isVisible)) == 0)
+			{
+				const __m128 zero = _mm_setzero_ps();
+				const __m128i shade0 = TruncateFour(_mm_max_ps(_mm_mul_ps(color0, _mm_shuffle_ps(w, w, _MM_SHUFFLE(0, 0, 0, 0))), zero));
+				const __m128i shade1 = TruncateFour(_mm_max_ps(_mm_mul_ps(color1, _mm_shuffle_ps(w, w, _MM_SHUFFLE(1, 1, 1, 1))), zero));
+				const __m128i shade2 = TruncateFour(_mm_max_ps(_mm_mul_ps(color2, _mm_shuffle_ps(w, w, _MM_SHUFFLE(2, 2, 2, 2))), zero));
+				const __m128i shade3 = TruncateFour(_mm_max_ps(_mm_mul_ps(color3, _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 3, 3, 3))), zero));
+				const __m128i shadeLow  = _mm_min_epi16(_mm_packs_epi32(shade0, shade1), _mm_set1_epi16(0x3F));
+				const __m128i shadeHigh = _mm_min_epi16(_mm_packs_epi32(shade2, shade3), _mm_set1_epi16(0x3F));
+				const __m128i texelLow  = _mm_unpacklo_epi8(texel, _mm_setzero_si128());
+				const __m128i texelHigh = _mm_unpackhi_epi8(texel, _mm_setzero_si128());
+				
+				//same as modulate_table: ((a+1) * (b+1) - 1) / 64
+				const __m128i mixLow  = _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(_mm_mullo_epi16(shadeLow,  texelLow),  shadeLow),  texelLow),  6);
+				const __m128i mixHigh = _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(_mm_mullo_epi16(shadeHigh, texelHigh), shadeHigh), texelHigh), 6);
+				const __m128i mix = _mm_or_si128(_mm_and_si128(_mm_packus_epi16(mixLow, mixHigh), _mm_set1_epi32(0x00FFFFFF)), _mm_set1_epi32(0x1F000000));
+				
+				_mm_storeu_si128((__m128i *)(depthBuffer + adr), _mm_blendv_epi8(oldDepth, depth, isVisible));
+				_mm_storeu_si128((__m128i *)(dstColor + adr), _mm_blendv_epi8(oldColor, mix, isVisible));
+				
+				const u32 mask = (u32)_mm_cvtsi128_si32(_mm_packs_epi16(_mm_packs_epi32(isVisible, isVisible), _mm_setzero_si128()));
+				WriteFour(opaquePolyID + adr, polyAttr.PolygonID, mask);
+				WriteFour(translucentPolyID + adr, kUnsetTranslucentPolyID, mask);
+				WriteFour(isTranslucentPoly + adr, 0, mask);
+				WriteFour(isFogged + adr, polyAttr.Fog_Enable, mask);
+				WriteFour(polyFacing + adr, (ISFRONTFACING) ? PolyFacing_Front : PolyFacing_Back, mask);
+				continue;
+			}
+		}
+		
+		//something else: one at a time
+		CACHE_ALIGN float w_s[4], coord_s[4][4];
+		_mm_store_ps(w_s, w);
+		_mm_store_ps(coord_s[0], coord0);
+		_mm_store_ps(coord_s[1], coord1);
+		_mm_store_ps(coord_s[2], coord2);
+		_mm_store_ps(coord_s[3], coord3);
+		const __m128 color_s[4] = { color0, color1, color2, color3 };
+		
+		for (size_t i = 0; i < 4; i++)
+		{
+			if (!ISSMOOTH || (coverage[adr+i] == FULL_COVERAGE))
+				this->_pixel_SSE2<ISFRONTFACING, false>(polyAttr, false, adr+i, dstColor[adr+i], color_s[i], coord_s[i][0], coord_s[i][1], coord_s[i][2], w_s[i], true);
+			else
+				this->_pixelSmooth<ISFRONTFACING>(polyAttr, false, true, adr+i, dstColor, FULL_COVERAGE, color_s[i], coord_s[i][0], coord_s[i][1], coord_s[i][2], w_s[i]);
+		}
+	}
+#endif // ENABLE_SSE4_1
+	
+	return done;
 }
 
 //draws a single scanline
@@ -1066,11 +1320,19 @@ FORCEINLINE void RasterizerUnit<RENDERER>::_drawscanline_SSE2(const POLYGON_ATTR
 	
 	CACHE_ALIGN float coord_s[4];
 	
+	if (!ISSHADOWPOLYGON && !isTranslucent && !this->_smooth && (width >= 4))
+	{
+		const size_t done = this->_spanOpaque<ISFRONTFACING, false>(polyAttr, adr, dstColor, width, coord, color, coord_dx, color_dx);
+		adr += done;
+		x += done;
+		width -= done;
+	}
+	
 	while (width-- > 0)
 	{
 		_mm_store_ps(coord_s, coord);
 		
-		this->_pixel_SSE2<ISFRONTFACING, ISSHADOWPOLYGON>(polyAttr, isTranslucent, adr, dstColor[adr], color, coord_s[0], coord_s[1], coord_s[2], 1.0f/coord_s[3]);
+		this->_fragment<ISFRONTFACING, ISSHADOWPOLYGON>(polyAttr, isTranslucent, adr, dstColor, color, coord_s[0], coord_s[1], coord_s[2], 1.0f/coord_s[3]);
 		adr++;
 		x++;
 		
@@ -1237,15 +1499,9 @@ void RasterizerUnit<RENDERER>::_sort_verts()
 	
 }
 
-//This function can handle any convex N-gon up to octagons
-//verts must be clockwise.
-//I didnt reference anything for this algorithm but it seems like I've seen it somewhere before.
-//Maybe it is like crow's algorithm
-template<bool RENDERER> template<bool SLI, bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK>
-void RasterizerUnit<RENDERER>::_shape_engine(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, int type)
+template<bool RENDERER> template<bool ISFRONTFACING>
+bool RasterizerUnit<RENDERER>::_sort_verts(const int type)
 {
-	bool failure = false;
-
 	switch (type)
 	{
 		case 3: this->_sort_verts<ISFRONTFACING, 3>(); break;
@@ -1256,8 +1512,23 @@ void RasterizerUnit<RENDERER>::_shape_engine(const POLYGON_ATTR polyAttr, const 
 		case 8: this->_sort_verts<ISFRONTFACING, 8>(); break;
 		case 9: this->_sort_verts<ISFRONTFACING, 9>(); break;
 		case 10: this->_sort_verts<ISFRONTFACING, 10>(); break;
-		default: printf("skipping type %d\n", type); return;
+		default: printf("skipping type %d\n", type); return false;
 	}
+	
+	return true;
+}
+
+//This function can handle any convex N-gon up to octagons
+//verts must be clockwise.
+//I didnt reference anything for this algorithm but it seems like I've seen it somewhere before.
+//Maybe it is like crow's algorithm
+template<bool RENDERER> template<bool SLI, bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK>
+void RasterizerUnit<RENDERER>::_shape_engine(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, int type)
+{
+	bool failure = false;
+
+	if (!this->_sort_verts<ISFRONTFACING>(type))
+		return;
 
 	//we are going to step around the polygon in both directions starting from vert 0.
 	//right edges will be stepped over clockwise and left edges stepped over counterclockwise.
@@ -1299,6 +1570,784 @@ void RasterizerUnit<RENDERER>::_shape_engine(const POLYGON_ATTR polyAttr, const 
 
 		//this is our completion condition: when our stepped edges meet in the middle
 		if (lv <= rv+1) break;
+	}
+}
+
+//DUO POCKET: smooth edges.
+//
+//When a game asks for it, the console smooths the edges of opaque polygons. A pixel crossed by an edge keeps two colors:
+//its own, along with the part of the pixel that is really covered, and the color underneath. Both are mixed once the whole
+//scene is drawn.
+//
+//The covered part is computed exactly here. Polygons of a same surface that meet inside a pixel add up, so that the inside
+//of a model never lets its background through, and slivers seen edge-on fade away instead of leaving stray dots.
+
+//One side of a polygon, followed row by row from its top vertex to its bottom one.
+struct SmoothSide
+{
+	const float *x;
+	const float *y;
+	int vertex, next, step, count, bottom;
+	float slope;
+	
+	struct Part
+	{
+		float x0, x1, top, height, inverse;
+	} part[MAX_CLIPPED_VERTS];
+	
+	int partCount;
+	float low, high, height;
+	
+	void start(const float *newX, const float *newY, const int newCount, const int newTop, const int newBottom, const int newStep)
+	{
+		x = newX;
+		y = newY;
+		count = newCount;
+		bottom = newBottom;
+		step = newStep;
+		vertex = newTop;
+		this->_follow();
+	}
+	
+	void setRow(const float top)
+	{
+		const float end = top + 1.0f;
+		
+		partCount = 0;
+		low = 65536.0f;
+		high = -65536.0f;
+		height = 0.0f;
+		
+		while (vertex != bottom)
+		{
+			const float y0 = y[vertex];
+			const float y1 = y[next];
+			
+			if ((y1 > top) && (y1 > y0))
+			{
+				if (y0 >= end)
+					return;
+				
+				Part &p = part[partCount++];
+				const float a = max(y0, top), b = min(y1, end);
+				p.x0 = x[vertex] + ((a - y0) * slope);
+				p.x1 = x[vertex] + ((b - y0) * slope);
+				p.top = a;
+				p.height = b - a;
+				p.inverse = (fabsf(p.x1 - p.x0) > 0.001f) ? p.height / (p.x1 - p.x0) : 0.0f;
+				low = min(low, min(p.x0, p.x1));
+				high = max(high, max(p.x0, p.x1));
+				height += p.height;
+				
+				if (y1 > end)
+					return;
+			}
+			
+			vertex = next;
+			this->_follow();
+		}
+	}
+	
+	//part of the pixel that lies on the left of this side
+	FORCEINLINE float areaOnLeft(const float px) const
+	{
+		if (px >= high)
+			return 0.0f;
+		if ((px + 1.0f) <= low)
+			return height;
+		
+		float area = 0.0f;
+		
+		for (int i = 0; i < partCount; i++)
+		{
+			const Part &p = part[i];
+			const float u0 = p.x0 - px, u1 = p.x1 - px;
+			
+			if (p.inverse != 0.0f)
+				area += (_ramp(u1) - _ramp(u0)) * p.inverse;
+			else
+				area += min(1.0f, max(0.0f, (u0 + u1) * 0.5f)) * p.height;
+		}
+		
+		return area;
+	}
+	
+	//point of this side closest to a column of the row
+	const Part& pointNear(const float px, float &outX, float &outY) const
+	{
+		int best = 0;
+		float distance = 65536.0f;
+		
+		for (int i = 0; i < partCount; i++)
+		{
+			const float d = max(min(part[i].x0, part[i].x1) - px, px - max(part[i].x0, part[i].x1));
+			if (d < distance)
+			{
+				distance = d;
+				best = i;
+			}
+		}
+		
+		const Part &p = part[best];
+		const float width = p.x1 - p.x0;
+		const float t = (p.inverse != 0.0f) ? min(1.0f, max(0.0f, (px - p.x0) / width)) : 0.5f;
+		outX = p.x0 + (t * width);
+		outY = p.top + (t * p.height);
+		return p;
+	}
+	
+private:
+	FORCEINLINE void _follow()
+	{
+		next = vertex + step;
+		if (next >= count) next = 0;
+		else if (next < 0) next = count - 1;
+		
+		const float dy = y[next] - y[vertex];
+		slope = (dy > 0.0f) ? (x[next] - x[vertex]) / dy : 0.0f;
+	}
+	
+	static FORCEINLINE float _ramp(const float u)
+	{
+		return (u <= 0.0f) ? 0.0f : ((u < 1.0f) ? 0.5f * u * u : u - 0.5f);
+	}
+};
+
+//Colors and depth of a polygon at any point of its surface. They are linear on screen, as long as they are divided by w.
+struct SmoothPlane
+{
+	float x, y;
+	__m128 coord, coordX, coordY, coordLow, coordHigh, texLow, texHigh;
+	__m128 color, colorX, colorY, colorLow, colorHigh;
+	
+	void set(const VERT * const *verts, const float *vx, const float *vy, const int count, const float alpha)
+	{
+		__m128 c[MAX_CLIPPED_VERTS], k[MAX_CLIPPED_VERTS];
+		float best = 0.0f;
+		int b = 1;
+		
+		for (int i = 0; i < count; i++)
+		{
+			c[i] = _mm_setr_ps(verts[i]->u, verts[i]->v, verts[i]->z, 1.0f / verts[i]->w);
+			k[i] = _mm_setr_ps(verts[i]->fcolor[0], verts[i]->fcolor[1], verts[i]->fcolor[2], alpha);
+			coordLow  = (i == 0) ? c[i] : _mm_min_ps(coordLow, c[i]);
+			coordHigh = (i == 0) ? c[i] : _mm_max_ps(coordHigh, c[i]);
+			const __m128 tex = _mm_mul_ps(c[i], _mm_set1_ps(verts[i]->w));
+			texLow    = (i == 0) ? tex  : _mm_min_ps(texLow, tex);
+			texHigh   = (i == 0) ? tex  : _mm_max_ps(texHigh, tex);
+			colorLow  = (i == 0) ? k[i] : _mm_min_ps(colorLow, k[i]);
+			colorHigh = (i == 0) ? k[i] : _mm_max_ps(colorHigh, k[i]);
+		}
+		
+		for (int i = 1; i + 1 < count; i++)
+		{
+			const float cross = ((vx[i] - vx[0]) * (vy[i+1] - vy[0])) - ((vx[i+1] - vx[0]) * (vy[i] - vy[0]));
+			if (fabsf(cross) > fabsf(best))
+			{
+				best = cross;
+				b = i;
+			}
+		}
+		
+		//stay a little inside the piece of texture that is used: right on its border, the next texel would be picked
+		const __m128 margin = _mm_min_ps(_mm_set1_ps(1.0f / 16.0f), _mm_mul_ps(_mm_sub_ps(texHigh, texLow), _mm_set1_ps(0.5f)));
+		texLow  = _mm_add_ps(texLow, margin);
+		texHigh = _mm_sub_ps(texHigh, margin);
+		
+		x = vx[0];
+		y = vy[0];
+		coord = c[0];
+		color = k[0];
+		
+		const float inverse = (fabsf(best) > 0.0001f) ? 1.0f / best : 0.0f;
+		const __m128 bx = _mm_set1_ps((vx[b] - vx[0]) * inverse),   by = _mm_set1_ps((vy[b] - vy[0]) * inverse);
+		const __m128 cx = _mm_set1_ps((vx[b+1] - vx[0]) * inverse), cy = _mm_set1_ps((vy[b+1] - vy[0]) * inverse);
+		const __m128 cb = _mm_sub_ps(c[b], c[0]), cc = _mm_sub_ps(c[b+1], c[0]), kb = _mm_sub_ps(k[b], k[0]), kc = _mm_sub_ps(k[b+1], k[0]);
+		coordX = _mm_sub_ps(_mm_mul_ps(cb, cy), _mm_mul_ps(cc, by));
+		coordY = _mm_sub_ps(_mm_mul_ps(cc, bx), _mm_mul_ps(cb, cx));
+		colorX = _mm_sub_ps(_mm_mul_ps(kb, cy), _mm_mul_ps(kc, by));
+		colorY = _mm_sub_ps(_mm_mul_ps(kc, bx), _mm_mul_ps(kb, cx));
+	}
+	
+	//quads may be bent: never leave the range of the vertices
+	FORCEINLINE void at(const float px, const float py, __m128 &outCoord, __m128 &outColor) const
+	{
+		const __m128 dx = _mm_set1_ps(px - x), dy = _mm_set1_ps(py - y);
+		outCoord = _mm_add_ps(coord, _mm_add_ps(_mm_mul_ps(coordX, dx), _mm_mul_ps(coordY, dy)));
+		outColor = _mm_add_ps(color, _mm_add_ps(_mm_mul_ps(colorX, dx), _mm_mul_ps(colorY, dy)));
+		outCoord = _mm_min_ps(coordHigh, _mm_max_ps(coordLow, outCoord));
+		outColor = _mm_min_ps(colorHigh, _mm_max_ps(colorLow, outColor));
+		
+		const __m128 invw = _mm_shuffle_ps(outCoord, outCoord, _MM_SHUFFLE(3, 3, 3, 3));
+		const __m128 tex = _mm_mul_ps(_mm_min_ps(texHigh, _mm_max_ps(texLow, _mm_div_ps(outCoord, invw))), invw);
+		outCoord = _mm_shuffle_ps(tex, outCoord, _MM_SHUFFLE(3, 2, 1, 0)); // u and v only
+	}
+};
+
+static FORCEINLINE FragmentColor SmoothMix(const FragmentColor a, const u32 weightA, const FragmentColor b, const u32 weightB)
+{
+	if ((a.a & b.a) == 0x1F)
+	{
+		//solid colors, by far the most common case
+		const u32 sum = weightA + weightB, scale = inverse_table[sum & 63], half = sum >> 1;
+		FragmentColor solid;
+		solid.r = (((a.r * weightA) + (b.r * weightB) + half) * scale) >> 16;
+		solid.g = (((a.g * weightA) + (b.g * weightB) + half) * scale) >> 16;
+		solid.b = (((a.b * weightA) + (b.b * weightB) + half) * scale) >> 16;
+		solid.a = 0x1F;
+		return solid;
+	}
+	
+	//a color without alpha is empty: it has no say in the mix
+	const u32 wa = weightA * a.a, wb = weightB * b.a, total = wa + wb;
+	if (total == 0)
+		return a;
+	
+	const u32 half = total >> 1;
+	FragmentColor mixed;
+	mixed.r = ((a.r * wa) + (b.r * wb) + half) / total;
+	mixed.g = ((a.g * wa) + (b.g * wb) + half) / total;
+	mixed.b = ((a.b * wa) + (b.b * wb) + half) / total;
+	mixed.a = (total + ((weightA + weightB) >> 1)) / (weightA + weightB);
+	return mixed;
+}
+
+//Two parts of a same surface. Each one is rounded: do not let that leave a gap.
+static FORCEINLINE u32 SmoothSum(const u32 a, const u32 b)
+{
+	return ((a + b) >= (FULL_COVERAGE - 1)) ? FULL_COVERAGE : a + b;
+}
+
+template<bool RENDERER>
+FORCEINLINE bool RasterizerUnit<RENDERER>::_shadeSmooth(const POLYGON_ATTR polyAttr, const __m128 &srcColorf, const float invu, const float invv, const float w, FragmentColor &out)
+{
+	//same steps as _pixel_SSE2
+	const __m128 perspective = _mm_set_ps(31.0f, w, w, w);
+	__m128 newColorf = _mm_add_ps( _mm_mul_ps(srcColorf, perspective), _mm_set_ps(0.5f, 0.0f, 0.0f, 0.0f) );
+	newColorf = _mm_max_ps(newColorf, _mm_setzero_ps());
+	
+	__m128i cvtColor32 = TruncateFour(newColorf);
+	cvtColor32 = _mm_min_epu8(cvtColor32, _mm_set_epi32(0x1F, 0x3F, 0x3F, 0x3F));
+	cvtColor32 = _mm_packus_epi16(cvtColor32, _mm_setzero_si128());
+	cvtColor32 = _mm_packus_epi16(cvtColor32, _mm_setzero_si128());
+	
+	FragmentColor vertexColor;
+	vertexColor.color = _mm_cvtsi128_si32(cvtColor32);
+	
+	this->_shade<false>((PolygonMode)polyAttr.Mode, vertexColor, out, invu * w, invv * w);
+	
+	return !( (out.a == 0) || (this->_softRender->currentRenderState->enableAlphaTest && (out.a <= this->_softRender->currentRenderState->alphaTestRef)) );
+}
+
+template<bool RENDERER> template<bool ISFRONTFACING>
+FORCEINLINE void RasterizerUnit<RENDERER>::_writeSmooth(const POLYGON_ATTR polyAttr, const size_t index, FragmentColor &dst, const FragmentColor color, const u32 depth, const u32 coverage, const bool isTranslucent)
+{
+	FragmentAttributesBuffer &attr = *this->_softRender->_framebufferAttributes;
+	
+	dst = color;
+	attr.depth[index] = depth;
+	attr.opaquePolyID[index] = polyAttr.PolygonID;
+	attr.translucentPolyID[index] = kUnsetTranslucentPolyID;
+	attr.isTranslucentPoly[index] = isTranslucent;
+	attr.isFogged[index] = polyAttr.Fog_Enable;
+	attr.polyFacing[index] = (ISFRONTFACING) ? PolyFacing_Front : PolyFacing_Back;
+	this->_softRender->_coverage[index] = coverage;
+}
+
+//What the pixel shows so far goes underneath.
+template<bool RENDERER>
+FORCEINLINE void RasterizerUnit<RENDERER>::_pushUnder(const size_t adr, const FragmentColor color)
+{
+	SoftRasterizerRenderer &render = *this->_softRender;
+	FragmentAttributesBuffer &attr = *render._framebufferAttributes;
+	const size_t under = adr + render._underOffset;
+	
+	render._colorUnder[adr] = color;
+	attr.depth[under] = attr.depth[adr];
+	attr.opaquePolyID[under] = attr.opaquePolyID[adr];
+	attr.translucentPolyID[under] = attr.translucentPolyID[adr];
+	attr.stencil[under] = attr.stencil[adr];
+	attr.isFogged[under] = attr.isFogged[adr];
+	attr.isTranslucentPoly[under] = attr.isTranslucentPoly[adr];
+	attr.polyFacing[under] = attr.polyFacing[adr];
+	render._coverage[under] = render._coverage[adr];
+}
+
+//Draws one pixel of a polygon that covers it in part, or that lands on a pixel already crossed by an edge.
+//"isSampled" is set for the pixels that get drawn without smoothing.
+template<bool RENDERER> template<bool ISFRONTFACING>
+void RasterizerUnit<RENDERER>::_pixelSmooth(const POLYGON_ATTR polyAttr, const bool isTranslucent, const bool isSampled, const size_t adr, FragmentColor *dstColor, const u32 coverage, const __m128 &srcColorf, const float invu, const float invv, const float z, const float w)
+{
+	SoftRasterizerRenderer &render = *this->_softRender;
+	FragmentAttributesBuffer &attr = *render._framebufferAttributes;
+	const size_t under = adr + render._underOffset;
+	
+	const u32 depth = (gfx3d.renderState.wbuffer) ? u32floor(w * 4096.0f) : u32floor(z * 4194303.0f) << 2;
+	const u32 topCoverage = render._coverage[adr];
+	const u32 topDepth = attr.depth[adr];
+	const s32 behind = (s32)depth - (s32)topDepth;
+	FragmentColor color;
+	
+	if (isTranslucent)
+	{
+		if (!this->_shadeSmooth(polyAttr, srcColorf, invu, invv, w, color))
+			return;
+		
+		if (color.a != 0x1F)
+		{
+			//Only solid colors get smooth edges. Next to one of them however, a translucent polygon has to fill what is left
+			//of the pixel, or the background would show between the two.
+			if (isSampled)
+				this->_pixel_SSE2<ISFRONTFACING, false>(polyAttr, true, adr, dstColor[adr], srcColorf, invu, invv, z, w);
+			if (topCoverage != FULL_COVERAGE)
+				this->_pixel_SSE2<ISFRONTFACING, false>(polyAttr, true, under, render._colorUnder[adr], srcColorf, invu, invv, z, w);
+			
+			return;
+		}
+	}
+	
+	if ((topCoverage == FULL_COVERAGE) && !polyAttr.DepthEqualTest_Enable)
+	{
+		const bool isLessEqual = ISFRONTFACING && (attr.polyFacing[adr] == PolyFacing_Back) && (dstColor[adr].a == 0x1F);
+		if ((isLessEqual) ? (behind > 0) : (behind >= 0))
+			return;
+		
+		if (!this->_shadeSmooth(polyAttr, srcColorf, invu, invv, w, color))
+			return;
+		
+		if (coverage != FULL_COVERAGE)
+		{
+			this->_pushUnder(adr, dstColor[adr]);
+			render._isOutlineKept[adr] = isSampled;
+		}
+		
+		this->_writeSmooth<ISFRONTFACING>(polyAttr, adr, dstColor[adr], color, depth, coverage, isTranslucent);
+		return;
+	}
+	
+	this->_NeedTolerance();
+	const bool isSameSurface = (abs(behind) <= this->_surfaceTolerance);
+	
+	if (polyAttr.DepthEqualTest_Enable)
+	{
+		//A picture lying on a surface: the outline stays the one of the surface, only its color changes.
+		const bool isUnder = (abs(behind) > this->_equalTolerance);
+		
+		if (isUnder && ((topCoverage == FULL_COVERAGE) || (abs((s32)depth - (s32)attr.depth[under]) > this->_equalTolerance)))
+			return;
+		
+		if (!this->_shadeSmooth(polyAttr, srcColorf, invu, invv, w, color))
+			return;
+		
+		const size_t index = (isUnder) ? under : adr;
+		FragmentColor &dst = (isUnder) ? render._colorUnder[adr] : dstColor[adr];
+		const u32 surface = render._coverage[index];
+		
+		if (coverage < surface)
+			color = SmoothMix(color, coverage, dst, surface - coverage);
+		
+		if ((coverage * 2) >= surface)
+			this->_writeSmooth<ISFRONTFACING>(polyAttr, index, dst, color, depth, surface, isTranslucent);
+		else
+			dst = color;
+		
+		return;
+	}
+	
+	if (isSameSurface && (coverage != FULL_COVERAGE) && (attr.polyFacing[adr] != ((ISFRONTFACING) ? PolyFacing_Front : PolyFacing_Back)))
+	{
+		//the front and the back of an object meet on its outline, where they cover the same part of the pixel
+		render._isOutlineKept[adr] |= isSampled;
+		
+		if (behind >= 0)
+		{
+			render._coverage[adr] = max(topCoverage, coverage);
+			return;
+		}
+		
+		if (!this->_shadeSmooth(polyAttr, srcColorf, invu, invv, w, color))
+			return;
+		
+		this->_writeSmooth<ISFRONTFACING>(polyAttr, adr, dstColor[adr], color, depth, max(topCoverage, coverage), isTranslucent);
+		return;
+	}
+	else if (isSameSurface && (coverage != FULL_COVERAGE))
+	{
+		//another part of the same surface: they share the pixel
+		if (!this->_shadeSmooth(polyAttr, srcColorf, invu, invv, w, color))
+			return;
+		
+		const u32 total = SmoothSum(topCoverage, coverage);
+		color = SmoothMix(color, coverage, dstColor[adr], topCoverage);
+		render._isOutlineKept[adr] |= isSampled;
+		
+		if (coverage >= topCoverage)
+		{
+			this->_writeSmooth<ISFRONTFACING>(polyAttr, adr, dstColor[adr], color, depth, total, isTranslucent);
+		}
+		else
+		{
+			dstColor[adr] = color;
+			render._coverage[adr] = total;
+		}
+		
+		return;
+	}
+	else if ((behind >= 0) && !isSameSurface)
+	{
+		//behind the edge that crosses the pixel: this shows underneath
+		const u32 underCoverage = render._coverage[under];
+		const s32 behindUnder = (s32)depth - (s32)attr.depth[under];
+		const bool isSameUnder = (underCoverage != FULL_COVERAGE) && (abs(behindUnder) <= this->_surfaceTolerance);
+		
+		if ((behindUnder >= 0) && !isSameUnder)
+			return;
+		
+		if (!this->_shadeSmooth(polyAttr, srcColorf, invu, invv, w, color))
+			return;
+		
+		if (isSameUnder)
+		{
+			const u32 total = SmoothSum(underCoverage, coverage);
+			color = SmoothMix(color, coverage, render._colorUnder[adr], underCoverage);
+			
+			if (coverage >= underCoverage)
+			{
+				this->_writeSmooth<ISFRONTFACING>(polyAttr, under, render._colorUnder[adr], color, depth, total, isTranslucent);
+			}
+			else
+			{
+				render._colorUnder[adr] = color;
+				render._coverage[under] = total;
+			}
+		}
+		else
+		{
+			this->_writeSmooth<ISFRONTFACING>(polyAttr, under, render._colorUnder[adr], color, depth, coverage, isTranslucent);
+		}
+		
+		return;
+	}
+	else
+	{
+		if (!this->_shadeSmooth(polyAttr, srcColorf, invu, invv, w, color))
+			return;
+	}
+	
+	//in front of what was there
+	if (coverage != FULL_COVERAGE)
+	{
+		this->_pushUnder(adr, dstColor[adr]);
+		render._isOutlineKept[adr] = isSampled;
+	}
+	
+	this->_writeSmooth<ISFRONTFACING>(polyAttr, adr, dstColor[adr], color, depth, coverage, isTranslucent);
+}
+
+//The inside of a polygon: nothing but whole pixels.
+template<bool RENDERER> template<bool ISFRONTFACING, bool ISTRANSLUCENT>
+void RasterizerUnit<RENDERER>::_spanSmooth(const POLYGON_ATTR polyAttr, size_t adr, FragmentColor *dstColor, const size_t length, __m128 coord, __m128 color, const __m128 coordStep, const __m128 colorStep)
+{
+	const u8 *coverage = this->_softRender->_coverage;
+	CACHE_ALIGN float coord_s[4];
+	const size_t end = adr + length;
+	
+	if (!ISTRANSLUCENT)
+		adr += this->_spanOpaque<ISFRONTFACING, true>(polyAttr, adr, dstColor, length, coord, color, coordStep, colorStep);
+	
+	for (; adr < end; adr++)
+	{
+		_mm_store_ps(coord_s, coord);
+		
+		if (ISTRANSLUCENT)
+			this->_fragment<ISFRONTFACING, false>(polyAttr, true, adr, dstColor, color, coord_s[0], coord_s[1], coord_s[2], 1.0f / coord_s[3]);
+		else if (coverage[adr] == FULL_COVERAGE)
+			this->_pixel_SSE2<ISFRONTFACING, false>(polyAttr, false, adr, dstColor[adr], color, coord_s[0], coord_s[1], coord_s[2], 1.0f / coord_s[3], true);
+		else
+			this->_pixelSmooth<ISFRONTFACING>(polyAttr, false, true, adr, dstColor, FULL_COVERAGE, color, coord_s[0], coord_s[1], coord_s[2], 1.0f / coord_s[3]);
+		
+		coord = _mm_add_ps(coord, coordStep);
+		color = _mm_add_ps(color, colorStep);
+	}
+}
+
+//Draws a polygon with smooth edges. The pixels inside get exactly the colors they have without smoothing.
+//"strength" raises the coverage, and "exact" gives positions that are not rounded: see _TransformVertices.
+template<bool RENDERER> template<bool SLI, bool ISFRONTFACING>
+void RasterizerUnit<RENDERER>::_shape_smooth(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const CPoly &clippedPoly, const float strength, const float *exact)
+{
+	const int type = clippedPoly.type;
+	
+	if (!this->_sort_verts<ISFRONTFACING>(type))
+		return;
+	
+	const bool isNative = this->_softRender->_isNativePosition;
+	const float offset = (isNative) ? 0.0f : 15.0f; // see _TransformVertices
+	const float alpha = (float)polyAttr.Alpha / 31.0f;
+	
+	float vx[MAX_CLIPPED_VERTS], vy[MAX_CLIPPED_VERTS];
+	int top = 0, bottom = 0;
+	for (int i = 0; i < type; i++)
+	{
+		if (exact == NULL)
+		{
+			vx[i] = (this->_verts[i]->x + offset) * (1.0f / 16.0f);
+			vy[i] = (this->_verts[i]->y + offset) * (1.0f / 16.0f);
+		}
+		else
+		{
+			const size_t j = this->_verts[i] - &clippedPoly.clipVerts[0];
+			vx[i] = exact[(j * 2) + 0];
+			vy[i] = exact[(j * 2) + 1];
+		}
+		
+		if (vy[i] < vy[top])
+			top = i;
+		if (vy[i] > vy[bottom])
+			bottom = i;
+	}
+	
+	if (top == bottom)
+		return; // flat: nothing is covered
+	
+	SmoothPlane plane;
+	bool isPlaneKnown = false;
+	
+	SmoothSide sideA, sideB;
+	sideA.start(vx, vy, type, top, bottom, -1);
+	sideB.start(vx, vy, type, top, bottom, 1);
+	
+	const float fullCoverage = (float)FULL_COVERAGE * strength;
+	
+	float nearest = 1.0e30f, farthest = 0.0f;
+	for (int i = 0; i < type; i++)
+	{
+		const float depth = (gfx3d.renderState.wbuffer) ? this->_verts[i]->w * 4096.0f : this->_verts[i]->z * 16777216.0f;
+		nearest = min(nearest, depth);
+		farthest = max(farthest, depth);
+	}
+	
+	//until a row gives a better one
+	//(never further than what a steep face spans in one pixel, or edge-on faces would mix with what is close to them)
+	this->_surfaceSlopeLimit = min(farthest - nearest, (gfx3d.renderState.wbuffer) ? min(nearest / 64.0f, 1048576.0f) : 16384.0f);
+	this->_surfaceTolerance = SURFACE_TOLERANCE + (s32)this->_surfaceSlopeLimit;
+	this->_equalTolerance = ((gfx3d.renderState.wbuffer) ? DEPTH_EQUALS_TEST_TOLERANCE : DEPTH_EQUALS_TEST_TOLERANCE_Z) + (s32)this->_surfaceSlopeLimit;
+	this->_isToleranceKnown = true;
+	
+	const s32 firstRow = max(0, (s32)floorf(vy[top]));
+	const s32 lastRow = min(framebufferHeight, (s32)ceilf(vy[bottom])) - 1;
+	
+	//the edges that give the colors, followed as in _shape_engine
+	edge_fx_fl left, right;
+	int lv = type, rv = 0;
+	bool hasEdges = true, stepLeft = true, stepRight = true, failure = false;
+	
+	for (s32 row = firstRow; row <= lastRow; row++)
+	{
+		while (hasEdges)
+		{
+			if (stepLeft)  left  = edge_fx_fl((lv == type) ? 0 : lv, lv-1, (VERT**)&this->_verts, failure, isNative);
+			if (stepRight) right = edge_fx_fl(rv, rv+1, (VERT**)&this->_verts, failure, isNative);
+			stepLeft = stepRight = false;
+			
+			if (failure)
+			{
+				hasEdges = false;
+				break;
+			}
+			
+			if ((left.Height > 0) && (right.Height > 0))
+				break;
+			
+			if (right.Height <= 0)
+			{
+				stepRight = true;
+				rv++;
+			}
+			if (left.Height <= 0)
+			{
+				stepLeft = true;
+				lv--;
+			}
+			
+			if (lv <= rv+1)
+				hasEdges = false;
+		}
+		
+		const bool hasSample = hasEdges && (left.Y == row) && (right.Y == row);
+		sideA.setRow((float)row);
+		sideB.setRow((float)row);
+		
+		if ( (sideA.partCount > 0) && (sideB.partCount > 0) && (!SLI || ((row >= (s32)this->_SLI_startLine) && (row < (s32)this->_SLI_endLine))) )
+		{
+			const bool isSwapped = (sideA.low + sideA.high) > (sideB.low + sideB.high);
+			const SmoothSide &sideL = (isSwapped) ? sideB : sideA;
+			const SmoothSide &sideR = (isSwapped) ? sideA : sideB;
+			
+			const s32 first = max(0, (s32)floorf(min(sideL.low, sideR.low)));
+			const s32 last = min(framebufferWidth, (s32)ceilf(max(sideL.high, sideR.high))) - 1;
+			const s32 insideFirst = (s32)ceilf(sideL.high);
+			const s32 insideLast = (s32)floorf(sideR.low) - 1;
+			const u32 insideCoverage = (u32)min((float)FULL_COVERAGE, (min(sideL.height, sideR.height) * fullCoverage) + 0.5f);
+			
+			//colors: from the edges, exactly as without smoothing
+			__m128 coord, coord_dx, color, color_dx;
+			s32 start = first, sampledWidth = 0;
+			
+			if (hasSample && (right.X > left.X))
+			{
+				start = left.X;
+				sampledWidth = right.X - left.X;
+				
+				float exactWidth = (float)sampledWidth;
+				float leftPrestep = 0.0f;
+				if (!isNative)
+				{
+					leftPrestep = 1.0f - ((float)(left.ErrorTerm + 1) / (float)left.Denominator);
+					exactWidth += leftPrestep - (1.0f - ((float)(right.ErrorTerm + 1) / (float)right.Denominator));
+				}
+				
+				const __m128 invWidth = _mm_set1_ps(1.0f / exactWidth);
+				coord_dx = _mm_mul_ps(_mm_setr_ps(right.u.curr - left.u.curr, right.v.curr - left.v.curr, right.z.curr - left.z.curr, right.invw.curr - left.invw.curr), invWidth);
+				color_dx = _mm_mul_ps(_mm_setr_ps(right.color[0].curr - left.color[0].curr, right.color[1].curr - left.color[1].curr, right.color[2].curr - left.color[2].curr, 0.0f), invWidth);
+				coord = _mm_add_ps(_mm_setr_ps(left.u.curr, left.v.curr, left.z.curr, left.invw.curr), _mm_mul_ps(coord_dx, _mm_set1_ps(leftPrestep)));
+				color = _mm_add_ps(_mm_setr_ps(left.color[0].curr, left.color[1].curr, left.color[2].curr, alpha), _mm_mul_ps(color_dx, _mm_set1_ps(leftPrestep)));
+			}
+			else
+			{
+				coord = coord_dx = color = color_dx = _mm_setzero_ps(); // not used
+			}
+			
+			CACHE_ALIGN float coord_s[4];
+			
+			if (hasSample)
+			{
+				_mm_store_ps(coord_s, coord_dx);
+				this->_toleranceEdges[0] = &left;
+				this->_toleranceEdges[1] = &right;
+				this->_toleranceSlope[0] = coord_s[2];
+				this->_toleranceSlope[1] = coord_s[3];
+				this->_isToleranceKnown = false;
+			}
+			
+			size_t adr = ((size_t)row * framebufferWidth) + first;
+			
+			for (s32 x = first; x <= last; )
+			{
+				//pixels next to an edge, on either side
+				if ((x < insideFirst) || (x > insideLast) || (insideCoverage != FULL_COVERAGE))
+				{
+					const bool isInside = (x >= insideFirst) && (x <= insideLast);
+					const float area = (isInside) ? 1.0f : fabsf(sideR.areaOnLeft((float)x) - sideL.areaOnLeft((float)x));
+					u32 coverage = (isInside) ? insideCoverage : (u32)min((float)FULL_COVERAGE, (area * fullCoverage) + 0.5f);
+					if (coverage >= (FULL_COVERAGE - 1))
+						coverage = FULL_COVERAGE;
+					
+					//less than that does not show, but the pixels drawn without smoothing are the only ones that a translucent
+					//neighbor relies on: keep them
+					const bool isSampled = (x >= start) && (x < (start + sampledWidth));
+					if (isSampled && (coverage < 2))
+						coverage = 2;
+					
+					if (coverage > 1)
+					{
+						__m128 coordX, colorX;
+						
+						if (isSampled || ((sampledWidth > 0) && ((x == (start - 1)) || (x == (start + sampledWidth)))))
+						{
+							//(next to a pixel drawn without smoothing: same color as that one)
+							const __m128 steps = _mm_set1_ps((float)min(sampledWidth - 1, max(0, x - start)));
+							coordX = _mm_add_ps(coord, _mm_mul_ps(coord_dx, steps));
+							colorX = _mm_add_ps(color, _mm_mul_ps(color_dx, steps));
+						}
+						else
+						{
+							//Read the colors, and above all the depth, in the middle of the part that is covered. A pixel away, the
+							//depth of a face seen edge-on can already be in front of things that hide it.
+							if (!isPlaneKnown)
+							{
+								plane.set(this->_verts, vx, vy, type, alpha);
+								isPlaneKnown = true;
+							}
+							
+							const float middle = (float)x + 0.5f;
+							float sx, sy;
+							
+							if (isInside)
+							{
+								sx = middle;
+								sy = sideL.part[0].top + (sideL.height * 0.5f);
+							}
+							else if (sampledWidth > 0)
+							{
+								const bool isRight = (x >= start);
+								const SmoothSide::Part &p = ((isRight) ? sideR : sideL).pointNear(middle, sx, sy);
+								const float dx = p.x1 - p.x0;
+								
+								if (fabsf(dx) > p.height)
+									sy = min((float)row + 1.0f, max((float)row, (((dx > 0.0f) == isRight) ? sy + (area * 0.5f) : sy - (area * 0.5f))));
+								else
+									sx += (isRight) ? -(area * 0.5f) : (area * 0.5f);
+							}
+							else
+							{
+								float sx2, sy2;
+								sideL.pointNear(middle, sx, sy);
+								sideR.pointNear(middle, sx2, sy2);
+								sx = (sx + sx2) * 0.5f;
+								sy = (sy + sy2) * 0.5f;
+							}
+							
+							plane.at(sx, sy, coordX, colorX);
+						}
+						
+						_mm_store_ps(coord_s, coordX);
+						this->_pixelSmooth<ISFRONTFACING>(polyAttr, isTranslucent, isSampled, adr, dstColor, coverage, colorX, coord_s[0], coord_s[1], coord_s[2], 1.0f / coord_s[3]);
+					}
+					
+					x++;
+					adr++;
+					continue;
+				}
+				
+				//inside: nothing but whole pixels
+				const s32 end = min(last, insideLast);
+				const __m128 steps = _mm_set1_ps((float)(x - start));
+				__m128 coordX = _mm_add_ps(coord, _mm_mul_ps(coord_dx, steps));
+				__m128 colorX = _mm_add_ps(color, _mm_mul_ps(color_dx, steps));
+				__m128 coordStep = coord_dx, colorStep = color_dx;
+				
+				if ((x < start) || (end >= (start + sampledWidth)))
+				{
+					//rare: the edges that give the colors are missing, or do not agree
+					if (!isPlaneKnown)
+					{
+						plane.set(this->_verts, vx, vy, type, alpha);
+						isPlaneKnown = true;
+					}
+					
+					plane.at((float)x + 0.5f, (float)row + 0.5f, coordX, colorX);
+					coordStep = plane.coordX;
+					colorStep = plane.colorX;
+				}
+				
+				const size_t length = end - x + 1;
+				
+				if (isTranslucent)
+					this->_spanSmooth<ISFRONTFACING, true>(polyAttr, adr, dstColor, length, coordX, colorX, coordStep, colorStep);
+				else
+					this->_spanSmooth<ISFRONTFACING, false>(polyAttr, adr, dstColor, length, coordX, colorX, coordStep, colorStep);
+				
+				x += length;
+				adr += length;
+			}
+		}
+		
+		if (hasSample)
+		{
+			left.Step();
+			right.Step();
+		}
 	}
 }
 
@@ -1349,7 +2398,7 @@ void RasterizerUnit<RENDERER>::_drawEdge(const POLYGON_ATTR polyAttr, const bool
 		const float blue  = a->fcolor[2] + (t * (b->fcolor[2] - a->fcolor[2]));
 		
 #ifdef ENABLE_SSE2
-		this->_pixel_SSE2<ISFRONTFACING, false>(polyAttr, isTranslucent, adr, dstColor[adr], _mm_setr_ps(red, green, blue, alpha), u, v, z, w);
+		this->_fragment<ISFRONTFACING, false>(polyAttr, isTranslucent, adr, dstColor, _mm_setr_ps(red, green, blue, alpha), u, v, z, w);
 #else
 		this->_pixel<ISFRONTFACING, false>(polyAttr, isTranslucent, adr, dstColor[adr], red, green, blue, u, v, z, w);
 #endif
@@ -1462,6 +2511,7 @@ FORCEINLINE void RasterizerUnit<RENDERER>::Render()
 	TEXIMAGE_PARAM lastTexParams = firstPoly.texParam;
 	u32 lastTexPalette = firstPoly.texPalette;
 	
+	this->_smooth = RENDERER && this->_softRender->_enableSmoothEdges;
 	this->_SetupTexture(firstPoly, 0);
 
 	//iterate over polys
@@ -1503,12 +2553,39 @@ FORCEINLINE void RasterizerUnit<RENDERER>::Render()
 				continue;
 			}
 			
-			if (this->_softRender->isPolyThin[i])
+			const bool isSmooth = this->_smooth && !this->_softRender->isPolyLine[i];
+			
+			if (this->_softRender->isPolyThin[i] && (!isSmooth || isTranslucent))
 			{
 				if (this->_softRender->isPolyBackFacing[i])
 					this->_drawThin<SLI, false>(polyAttr, isTranslucent, dstColor, (s32)dstWidth, (s32)dstHeight, vertCount);
 				else
 					this->_drawThin<SLI, true>(polyAttr, isTranslucent, dstColor, (s32)dstWidth, (s32)dstHeight, vertCount);
+			}
+			
+			if (isSmooth)
+			{
+				const s32 exact = (isTranslucent) ? -1 : this->_softRender->polyExact[i];
+				const float strength = (isTranslucent) ? 1.0f : this->_softRender->polyStrength[i];
+				
+				if (this->_softRender->isPolyBackFacing[i])
+					this->_shape_smooth<SLI, false>(polyAttr, isTranslucent, dstColor, (s32)dstWidth, (s32)dstHeight, clippedPoly, (exact < 0) ? strength : 1.0f, NULL);
+				else
+					this->_shape_smooth<SLI, true>(polyAttr, isTranslucent, dstColor, (s32)dstWidth, (s32)dstHeight, clippedPoly, (exact < 0) ? strength : 1.0f, NULL);
+				
+				if (exact >= 0)
+				{
+					//tiny, and rounded to whole pixels: it may have nothing left, or gaps. Draw it where it really is as well.
+					for (size_t j = 0; j < vertCount; j++)
+						this->_verts[j] = &clippedPoly.clipVerts[j];
+					
+					if (this->_softRender->isPolyBackFacing[i])
+						this->_shape_smooth<SLI, false>(polyAttr, false, dstColor, (s32)dstWidth, (s32)dstHeight, clippedPoly, strength, &this->_softRender->_exactPositions[exact]);
+					else
+						this->_shape_smooth<SLI, true>(polyAttr, false, dstColor, (s32)dstWidth, (s32)dstHeight, clippedPoly, strength, &this->_softRender->_exactPositions[exact]);
+				}
+				
+				continue;
 			}
 		}
 		
@@ -1738,6 +2815,26 @@ void SoftRasterizerTexture::Load()
 	if (this->_scalingFactor == 1 && !this->_useDeposterize)
 	{
 		this->Unpack<TexFormat_15bpp>((u32 *)this->_renderData);
+		
+		//DUO POCKET: the console turns the 5-bit colors of the textures into c*2+1 (0 stays 0). The conversion above
+		//leaves the last bit out for the dark ones.
+		const size_t texelCount = (size_t)this->_renderWidth * (size_t)this->_renderHeight;
+		size_t i = 0;
+#ifdef ENABLE_SSE2
+		for (; i + 4 <= texelCount; i += 4)
+		{
+			const __m128i texels = _mm_loadu_si128((__m128i *)(this->_renderData + i));
+			const __m128i lastBit = _mm_andnot_si128(_mm_cmpeq_epi8(texels, _mm_setzero_si128()), _mm_set1_epi32(0x00010101));
+			_mm_storeu_si128((__m128i *)(this->_renderData + i), _mm_or_si128(texels, lastBit));
+		}
+#endif
+		for (; i < texelCount; i++)
+		{
+			FragmentColor &texel = ((FragmentColor *)this->_renderData)[i];
+			if (texel.r != 0) texel.r |= 1;
+			if (texel.g != 0) texel.g |= 1;
+			if (texel.b != 0) texel.b |= 1;
+		}
 	}
 	else
 	{
@@ -1938,6 +3035,11 @@ SoftRasterizerRenderer::SoftRasterizerRenderer()
 	
 	_renderGeometryNeedsFinish = false;
 	_framebufferAttributes = NULL;
+	_enableSmoothEdges = false;
+	_coverage = NULL;
+	_colorUnder = NULL;
+	_isOutlineKept = NULL;
+	_underOffset = 0;
 	
 	_enableHighPrecisionColorInterpolation = CommonSettings.GFX3D_HighResolutionInterpolateColor;
 	_enableLineHack = CommonSettings.GFX3D_LineHack;
@@ -2043,6 +3145,13 @@ SoftRasterizerRenderer::~SoftRasterizerRenderer()
 	delete this->_framebufferAttributes;
 	this->_framebufferAttributes = NULL;
 	
+	free_aligned(this->_coverage);
+	this->_coverage = NULL;
+	free_aligned(this->_colorUnder);
+	this->_colorUnder = NULL;
+	free_aligned(this->_isOutlineKept);
+	this->_isOutlineKept = NULL;
+	
 	free_aligned(this->_clippedPolyList);
 	this->_clippedPolyList = NULL;
 }
@@ -2055,6 +3164,8 @@ void SoftRasterizerRenderer::__InitTables()
 	{
 		for (size_t i = 0; i < 64; i++)
 		{
+			inverse_table[i] = (i == 0) ? 0 : (65536 + i - 1) / i;
+			
 			for (size_t j = 0; j < 64; j++)
 			{
 				modulate_table[i][j] = ((i+1) * (j+1) - 1) >> 6;
@@ -2074,8 +3185,13 @@ ClipperMode SoftRasterizerRenderer::GetPreferredPolygonClippingMode() const
 
 void SoftRasterizerRenderer::_TransformVertices()
 {
-	const float wScalar = (float)this->_framebufferWidth  / (float)GPU_FRAMEBUFFER_NATIVE_WIDTH;
 	const float hScalar = (float)this->_framebufferHeight / (float)GPU_FRAMEBUFFER_NATIVE_HEIGHT;
+	
+	//DUO POCKET: sixteenths of a framebuffer pixel in one console pixel
+	const s32 xScale = (s32)((this->_framebufferWidth  * 16) / GPU_FRAMEBUFFER_NATIVE_WIDTH);
+	const s32 yScale = (s32)((this->_framebufferHeight * 16) / GPU_FRAMEBUFFER_NATIVE_HEIGHT);
+	
+	this->_exactPositions.clear();
 	
 	const u32 dotDepth = T1ReadWord(MMU.ARM9_REG, 0x610) & 0x7FFF; // zero until the game sets it
 	const float dotLimit = (dotDepth != 0) ? (float)((dotDepth * 0x200) + 0x1FF) / 4096.0f : 0.0f;
@@ -2126,23 +3242,25 @@ void SoftRasterizerRenderer::_TransformVertices()
 			//here is a hack which needs to be removed.
 			//at some point our shape engine needs these to be converted to "fixed point"
 			//which is currently just a float
+			//
+			//DUO POCKET: whole arithmetic, as on the console. With floats, a vertex sitting right on the border of the screen
+			//could end up a hair before it, which left the last line or column of the screen empty.
+			const s64 fw = max<s64>(1, (s64)floorf((vertw * 4096.0f) + 0.5f));
+			const s64 fx = max<s64>(0, (s64)floorf((vert.coord[0] * 4096.0f) + 0.5f) + fw);
+			const s64 fy = max<s64>(0, fw - (s64)floorf((vert.coord[1] * 4096.0f) + 0.5f));
+			
 			if (this->_isNativePosition)
 			{
-				//DUO POCKET: at the native size, use the very same whole pixels as the console.
-				const s64 fw = max<s64>(1, (s64)floorf((vertw * 4096.0f) + 0.5f));
-				const s64 fx = (s64)floorf((vert.coord[0] * 4096.0f) + 0.5f);
-				const s64 fy = (s64)floorf((vert.coord[1] * 4096.0f) + 0.5f);
-				vert.coord[0] = (float)(16 * ((s32)(((fx + fw) * (s64)viewport.width) / (2 * fw)) + (s32)viewport.x));
-				vert.coord[1] = (float)(16 * ((s32)(((fw - fy) * (s64)viewport.height) / (2 * fw)) + viewTop));
+				//at the native size, use the very same whole pixels as the console.
+				vert.coord[0] = (float)(16 * ((s32)((fx * (s64)viewport.width) / (2 * fw)) + (s32)viewport.x));
+				vert.coord[1] = (float)(16 * ((s32)((fy * (s64)viewport.height) / (2 * fw)) + viewTop));
 			}
 			else
 			{
-				//DUO POCKET: at higher sizes, keep the fraction. The rasterizer rounds up where the console rounds down:
-				//moving everything by 15/16 pixel makes both agree, so that 3D objects line up with the 2D layers.
-				//Clipping keeps vertices inside the viewport: do not let a rounding error push them out.
-				const float left = (float)viewport.x, top = (float)viewTop;
-				vert.coord[0] = floorf(16.0f * wScalar * min(max(px[j], left), left + (float)viewport.width)) - 15.0f;
-				vert.coord[1] = floorf(16.0f * hScalar * min(max(py[j], top), top + (float)viewport.height)) - 15.0f;
+				//at higher sizes, keep the fraction. The rasterizer rounds up where the console rounds down: moving
+				//everything by 15/16 pixel makes both agree, so that 3D objects line up with the 2D layers.
+				vert.coord[0] = (float)((s32)((fx * (s64)viewport.width * xScale) / (2 * fw)) + ((s32)viewport.x * xScale) - 15);
+				vert.coord[1] = (float)((s32)((fy * (s64)viewport.height * yScale) / (2 * fw)) + (viewTop * yScale) - 15);
 			}
 			
 			vert.coord[2] = ((flatDepth >= 0) && !gfx3d.renderState.wbuffer) ? (float)flatDepth / 16777216.0f : (vert.coord[2] + vertw) * 0.5f * invw;
@@ -2151,9 +3269,10 @@ void SoftRasterizerRenderer::_TransformVertices()
 			//perspective-correct the texture coordinates and the colors
 			vert.texcoord[0] *= invDepthw;
 			vert.texcoord[1] *= invDepthw;
-			vert.fcolor[0] *= invDepthw;
-			vert.fcolor[1] *= invDepthw;
-			vert.fcolor[2] *= invDepthw;
+			//DUO POCKET: the console interpolates its 5-bit colors as c*16+15 (0 stays 0), then drops 3 bits. Counted here
+			//with 6 bits, that is 7/8 more than the value of the vertex, and the fraction is dropped for each pixel.
+			for (size_t k = 0; k < 3; k++)
+				vert.fcolor[k] = (vert.fcolor[k] > 0.0f) ? (vert.fcolor[k] + 0.875f) * invDepthw : 0.0f;
 		}
 		
 		//DUO POCKET: the facing comes from the precise positions, as thin polygons may collapse once rounded.
@@ -2178,6 +3297,31 @@ void SoftRasterizerRenderer::_TransformVertices()
 		}
 		this->isPolyThin[i] = (facing * facing * hScalar * hScalar) <= (4.0f * longest);
 		
+		//Lines and dots have no surface at all: at most two different vertices.
+		this->isPolyLine[i] = false;
+		if (this->isPolyThin[i])
+		{
+			size_t other = 0;
+			bool isLine = true;
+			for (size_t j = 1; (j < vtxCount) && isLine; j++)
+			{
+				if ((px[j] == px[0]) && (py[j] == py[0]))
+					continue;
+				if (other == 0)
+					other = j;
+				else
+					isLine = (px[j] == px[other]) && (py[j] == py[other]);
+			}
+			this->isPolyLine[i] = isLine;
+		}
+		
+		this->polyStrength[i] = 1.0f;
+		this->polyExact[i] = -1;
+		if (this->_enableSmoothEdges && this->isPolyThin[i] && !this->isPolyLine[i])
+		{
+			this->_SetTinyPolygon(i, poly, px, py, fabsf(facing) * 0.5f, hScalar);
+		}
+		
 		//Polygons reduced to one single dot are hidden beyond the distance set by the game, unless they ask to be kept.
 		this->isPolyHiddenDot[i] = false;
 		if (this->isPolyThin[i] && (dotLimit > 0.0f) && !(poly.poly->attribute.value & (1 << 13)))
@@ -2188,6 +3332,75 @@ void SoftRasterizerRenderer::_TransformVertices()
 				isHidden = (floorf(px[j]) == floorf(px[0])) && (floorf(py[j]) == floorf(py[0])) && (poly.clipVerts[j].coord[3] > dotLimit);
 			}
 			this->isPolyHiddenDot[i] = isHidden;
+		}
+	}
+}
+
+//DUO POCKET: a wire or a spark narrower than a pixel covers next to nothing and would vanish. The console still draws one
+//pixel, solid for a dot, about half of its color along a wire: raise the coverage to match. Large faces seen edge-on are
+//just as narrow on screen, but must fade away instead. Their depth tells them apart: it changes a lot across their width.
+void SoftRasterizerRenderer::_SetTinyPolygon(const size_t index, const CPoly &poly, const float *px, const float *py, const float area, const float scale)
+{
+	const size_t vtxCount = (size_t)poly.type;
+	size_t a = 0, b = 1;
+	float longest = 0.0f;
+	
+	for (size_t j = 0; j < vtxCount; j++)
+	{
+		const size_t k = (j + 1 < vtxCount) ? j + 1 : 0;
+		const float length = ((px[k] - px[j]) * (px[k] - px[j])) + ((py[k] - py[j]) * (py[k] - py[j]));
+		if (length > longest)
+		{
+			longest = length;
+			a = j;
+			b = k;
+		}
+	}
+	
+	if ((longest <= 0.0f) || (area <= 0.0f))
+		return;
+	
+	const float length = sqrtf(longest);
+	const float ex = (px[b] - px[a]) / length, ey = (py[b] - py[a]) / length;
+	const float invwA = 1.0f / poly.clipVerts[a].coord[3], invwB = 1.0f / poly.clipVerts[b].coord[3];
+	
+	for (size_t j = 0; j < vtxCount; j++)
+	{
+		if ((j == a) || (j == b))
+			continue;
+		
+		const float dx = px[j] - px[a], dy = py[j] - py[a];
+		const float along = min(1.0f, max(0.0f, ((dx * ex) + (dy * ey)) / length));
+		const float across = fabsf((dx * ey) - (dy * ex));
+		const float w = 1.0f / (invwA + (along * (invwB - invwA)));
+		
+		if (fabsf(poly.clipVerts[j].coord[3] - w) > (((w * across) / 64.0f) + (4.0f / 4096.0f)))
+			return; // seen edge-on
+	}
+	
+	//what the console draws, over what is really covered, both in pixels of the picture
+	const float thickness = (area / length) * scale;
+	const float dot = min(1.0f, max(0.0f, (3.0f - (length * scale)) * 0.5f));
+	const float drawn = max(1.0f, length * scale) * max(dot, 0.5f + (0.5f * min(1.0f, thickness)));
+	this->polyStrength[index] = min(64.0f, max(1.0f, drawn / (area * scale * scale)));
+	
+	if (this->_isNativePosition)
+	{
+		//rounded to whole pixels, it may have kept enough already
+		float rounded = 0.0f;
+		for (size_t j = 0; j < vtxCount; j++)
+		{
+			const float *from = poly.clipVerts[j].coord, *to = poly.clipVerts[(j + 1 < vtxCount) ? j + 1 : 0].coord;
+			rounded += (from[0] * to[1]) - (to[0] * from[1]);
+		}
+		if ((fabsf(rounded) * (0.5f / 256.0f)) >= (drawn * 0.75f))
+			return;
+		
+		this->polyExact[index] = (s32)this->_exactPositions.size();
+		for (size_t j = 0; j < vtxCount; j++)
+		{
+			this->_exactPositions.push_back(px[j]);
+			this->_exactPositions.push_back(py[j]);
 		}
 	}
 }
@@ -2291,6 +3504,10 @@ Render3DError SoftRasterizerRenderer::BeginRender(const GFX3D &engine)
 	
 	// Keep the current render states for later use
 	this->currentRenderState = (GFX3D_State *)&engine.renderState;
+	this->_enableSmoothEdges = (this->currentRenderState->enableAntialiasing != 0) && (this->_coverage != NULL);
+	if (this->_enableSmoothEdges)
+		memset(this->_coverage, FULL_COVERAGE, this->_underOffset);
+	
 	this->_clippedPolyCount = engine.clippedPolyCount;
 	this->_clippedPolyOpaqueCount = engine.clippedPolyOpaqueCount;
 	memcpy(this->_clippedPolyList, engine.clippedPolyList, this->_clippedPolyCount * sizeof(CPoly));
@@ -2461,6 +3678,7 @@ Render3DError SoftRasterizerRenderer::RenderEdgeMarkingAndFog(const SoftRasteriz
 			FragmentColor &dstColor = this->_framebufferColor[i];
 			const u32 depth = this->_framebufferAttributes->depth[i];
 			const u8 polyID = this->_framebufferAttributes->opaquePolyID[i];
+			bool isCrossed = this->_enableSmoothEdges && (this->_coverage[i] != FULL_COVERAGE);
 			
 			if (param.enableEdgeMarking)
 			{
@@ -2473,45 +3691,43 @@ Render3DError SoftRasterizerRenderer::RenderEdgeMarkingAndFog(const SoftRasteriz
 				{
 					const bool isEdgeMarkingClearValues = ((polyID != this->_clearAttributes.opaquePolyID) && (depth < this->_clearAttributes.depth));
 					
-					const bool right = (x >= this->_framebufferWidth-1)  ? isEdgeMarkingClearValues : ((polyID != this->_framebufferAttributes->opaquePolyID[i+1])                       && (depth >= this->_framebufferAttributes->depth[i+1]));
-					const bool down  = (y >= this->_framebufferHeight-1) ? isEdgeMarkingClearValues : ((polyID != this->_framebufferAttributes->opaquePolyID[i+this->_framebufferWidth]) && (depth >= this->_framebufferAttributes->depth[i+this->_framebufferWidth]));
-					const bool left  = (x < 1)                           ? isEdgeMarkingClearValues : ((polyID != this->_framebufferAttributes->opaquePolyID[i-1])                       && (depth >= this->_framebufferAttributes->depth[i-1]));
-					const bool up    = (y < 1)                           ? isEdgeMarkingClearValues : ((polyID != this->_framebufferAttributes->opaquePolyID[i-this->_framebufferWidth]) && (depth >= this->_framebufferAttributes->depth[i-this->_framebufferWidth]));
+					//DUO POCKET: like the console, draw the outline on the border of the nearest object, in the color of its own
+					//group. It used to be drawn around the object, one pixel too far out.
+					const u8 *polyIDs = this->_framebufferAttributes->opaquePolyID;
+					const u32 *depths = this->_framebufferAttributes->depth;
+					const bool right = (x >= this->_framebufferWidth-1)  ? isEdgeMarkingClearValues : ((polyID != polyIDs[i+1])                       && (depth < depths[i+1]));
+					const bool down  = (y >= this->_framebufferHeight-1) ? isEdgeMarkingClearValues : ((polyID != polyIDs[i+this->_framebufferWidth]) && (depth < depths[i+this->_framebufferWidth]));
+					const bool left  = (x < 1)                           ? isEdgeMarkingClearValues : ((polyID != polyIDs[i-1])                       && (depth < depths[i-1]));
+					const bool up    = (y < 1)                           ? isEdgeMarkingClearValues : ((polyID != polyIDs[i-this->_framebufferWidth]) && (depth < depths[i-this->_framebufferWidth]));
 					
-					FragmentColor edgeMarkColor = this->_edgeMarkTable[this->_framebufferAttributes->opaquePolyID[i] >> 3];
-					
-					if (right)
-					{
-						if (x < this->_framebufferWidth - 1)
-						{
-							edgeMarkColor = this->_edgeMarkTable[this->_framebufferAttributes->opaquePolyID[i+1] >> 3];
-						}
-					}
-					else if (down)
-					{
-						if (y < this->_framebufferHeight - 1)
-						{
-							edgeMarkColor = this->_edgeMarkTable[this->_framebufferAttributes->opaquePolyID[i+this->_framebufferWidth] >> 3];
-						}
-					}
-					else if (left)
-					{
-						if (x > 0)
-						{
-							edgeMarkColor = this->_edgeMarkTable[this->_framebufferAttributes->opaquePolyID[i-1] >> 3];
-						}
-					}
-					else if (up)
-					{
-						if (y > 0)
-						{
-							edgeMarkColor = this->_edgeMarkTable[this->_framebufferAttributes->opaquePolyID[i-this->_framebufferWidth] >> 3];
-						}
-					}
+					const FragmentColor edgeMarkColor = this->_edgeMarkTable[polyID >> 3];
 					
 					if (right || down || left || up)
 					{
-						EdgeBlend(dstColor, edgeMarkColor);
+						if (this->_enableSmoothEdges)
+						{
+							//DUO POCKET: with smooth edges, the console mixes the outline evenly with what lies behind. When no
+							//edge crosses the pixel, take that from the pixel next to it.
+							if (!isCrossed)
+							{
+								const size_t next = (right && (x < this->_framebufferWidth-1)) ? i+1 : (down && (y < this->_framebufferHeight-1)) ? i+this->_framebufferWidth : (left && (x > 0)) ? i-1 : (up && (y > 0)) ? i-this->_framebufferWidth : i;
+								const size_t under = i + this->_underOffset;
+								this->_colorUnder[i] = this->_framebufferColor[next];
+								this->_framebufferAttributes->depth[under] = this->_framebufferAttributes->depth[next];
+								this->_framebufferAttributes->isFogged[under] = (next >= i) ? this->_framebufferAttributes->isFogged[next] : 0; // already done otherwise
+								isCrossed = true;
+							}
+							
+							dstColor.r = edgeMarkColor.r;
+							dstColor.g = edgeMarkColor.g;
+							dstColor.b = edgeMarkColor.b;
+							dstColor.a = 0x1F;
+							this->_coverage[i] = OUTLINE_COVERAGE;
+						}
+						else
+						{
+							EdgeBlend(dstColor, edgeMarkColor);
+						}
 					}
 				}
 			}
@@ -2521,23 +3737,108 @@ Render3DError SoftRasterizerRenderer::RenderEdgeMarkingAndFog(const SoftRasteriz
 				FragmentColor fogColor;
 				fogColor.color = COLOR555TO6665( param.fogColor & 0x7FFF, (param.fogColor>>16) & 0x1F );
 				
-				const size_t fogIndex = depth >> 9;
-				assert(fogIndex < 32768);
-				const u8 fog = (this->_framebufferAttributes->isFogged[i] != 0) ? this->_fogTable[fogIndex] : 0;
-				
-				if (!param.fogAlphaOnly)
+				//DUO POCKET: the color underneath an edge lies further away, in its own fog
+				for (size_t layer = 0; layer < ((isCrossed) ? 2 : 1); layer++)
 				{
-					dstColor.r = ( (128-fog)*dstColor.r + fogColor.r*fog ) >> 7;
-					dstColor.g = ( (128-fog)*dstColor.g + fogColor.g*fog ) >> 7;
-					dstColor.b = ( (128-fog)*dstColor.b + fogColor.b*fog ) >> 7;
+					const size_t index = (layer == 0) ? i : i + this->_underOffset;
+					FragmentColor &fogDst = (layer == 0) ? dstColor : this->_colorUnder[i];
+					const size_t fogIndex = this->_framebufferAttributes->depth[index] >> 9;
+					assert(fogIndex < 32768);
+					const u8 fog = (this->_framebufferAttributes->isFogged[index] != 0) ? this->_fogTable[fogIndex] : 0;
+					
+					if (!param.fogAlphaOnly)
+					{
+						fogDst.r = ( (128-fog)*fogDst.r + fogColor.r*fog ) >> 7;
+						fogDst.g = ( (128-fog)*fogDst.g + fogColor.g*fog ) >> 7;
+						fogDst.b = ( (128-fog)*fogDst.b + fogColor.b*fog ) >> 7;
+					}
+					
+					fogDst.a = ( (128-fog)*fogDst.a + fogColor.a*fog ) >> 7;
 				}
-				
-				dstColor.a = ( (128-fog)*dstColor.a + fogColor.a*fog ) >> 7;
 			}
 		}
 	}
 	
 	return RENDER3DERROR_NOERR;
+}
+
+void SoftRasterizerRenderer::_SetSmoothBuffers(const size_t pixelCount)
+{
+	free_aligned(this->_coverage);
+	free_aligned(this->_colorUnder);
+	free_aligned(this->_isOutlineKept);
+	
+	this->_underOffset = pixelCount;
+	this->_coverage = (u8 *)malloc_alignedPage(pixelCount * 2);
+	this->_colorUnder = (FragmentColor *)malloc_alignedPage(pixelCount * sizeof(FragmentColor));
+	this->_isOutlineKept = (u8 *)malloc_alignedPage(pixelCount);
+	memset(this->_isOutlineKept, 0, pixelCount);
+	memset(this->_coverage, FULL_COVERAGE, pixelCount * 2);
+	memset(this->_colorUnder, 0, pixelCount * sizeof(FragmentColor));
+}
+
+//DUO POCKET: the outline takes the outermost pixel of an object. The next one can be crossed by the same edge: it has to be
+//solid, or the background would show between the outline and the object.
+bool SoftRasterizerRenderer::_IsBehindOutline(const size_t i) const
+{
+	if (this->_coverage[i] == OUTLINE_COVERAGE)
+		return false;
+	
+	const s32 width = (s32)this->_framebufferWidth, height = (s32)this->_framebufferHeight;
+	const s32 x = (s32)(i % this->_framebufferWidth), y = (s32)(i / this->_framebufferWidth);
+	const u8 polyID = this->_framebufferAttributes->opaquePolyID[i];
+	
+	for (s32 ny = max(0, y - 1); ny <= min(height - 1, y + 1); ny++)
+	{
+		for (s32 nx = max(0, x - 1); nx <= min(width - 1, x + 1); nx++)
+		{
+			const size_t n = ((size_t)ny * width) + nx;
+			if ((this->_coverage[n] == OUTLINE_COVERAGE) && (this->_framebufferAttributes->opaquePolyID[n] == polyID))
+				return true;
+		}
+	}
+	
+	return false;
+}
+
+//DUO POCKET: last step of the smooth edges, mixes the two colors of the pixels crossed by an edge.
+void SoftRasterizerRenderer::_MixSmoothEdges()
+{
+	//Where nothing was drawn in 3D underneath, the 2D layers show through. When the game does not let them mix with the
+	//3D picture, any trace of color comes out solid: keep there the sharp outline that objects have without smoothing.
+	const bool canMix2D = (T1ReadWord(MMU.ARM9_REG, 0x050) & 0x3F00) != 0;
+	const u8 *coverage = this->_coverage;
+	size_t i = 0;
+	
+	while (i < this->_framebufferPixCount)
+	{
+#ifdef ENABLE_SSE2
+		if ( ((i & 15) == 0) && ((i + 16) <= this->_framebufferPixCount) &&
+		     (_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_loadu_si128((const __m128i *)(coverage + i)), _mm_set1_epi8(FULL_COVERAGE))) == 0xFFFF) )
+		{
+			i += 16;
+			continue;
+		}
+#endif
+		if ( (coverage[i] != FULL_COVERAGE) && !(this->_enableEdgeMark && this->_IsBehindOutline(i)) )
+		{
+			FragmentColor &top = this->_framebufferColor[i];
+			const FragmentColor under = this->_colorUnder[i];
+			const u32 covered = coverage[i] & FULL_COVERAGE;
+			
+			if ((under.a == 0) && !canMix2D)
+			{
+				if ((covered < 16) && !this->_isOutlineKept[i])
+					top.a = 0;
+			}
+			else
+			{
+				top = SmoothMix(top, covered, under, FULL_COVERAGE - covered);
+			}
+		}
+		
+		i++;
+	}
 }
 
 SoftRasterizerTexture* SoftRasterizerRenderer::GetLoadedTextureFromPolygon(const POLY &thePoly, bool enableTexturing)
@@ -2658,6 +3959,9 @@ Render3DError SoftRasterizerRenderer::EndRender()
 			
 			this->RenderEdgeMarkingAndFog(this->_threadPostprocessParam[0]);
 		}
+		
+		if (this->_enableSmoothEdges)
+			this->_MixSmoothEdges();
 	}
 	
 	return RENDER3DERROR_NOERR;
@@ -2701,6 +4005,9 @@ Render3DError SoftRasterizerRenderer::RenderFinish()
 				this->_task[i].finish();
 			}
 		}
+		
+		if (this->_enableSmoothEdges)
+			this->_MixSmoothEdges();
 	}
 	
 	this->_renderNeedsFlushMain = true;
@@ -2732,7 +4039,8 @@ Render3DError SoftRasterizerRenderer::SetFramebufferSize(size_t w, size_t h)
 	}
 	
 	delete this->_framebufferAttributes;
-	this->_framebufferAttributes = new FragmentAttributesBuffer(w * h);
+	this->_framebufferAttributes = new FragmentAttributesBuffer(w * h * 2);
+	this->_SetSmoothBuffers(w * h);
 	
 	const size_t pixCount = (this->_framebufferSIMDPixCount > 0) ? this->_framebufferSIMDPixCount : this->_framebufferPixCount;
 	
@@ -2840,7 +4148,8 @@ Render3DError SoftRasterizer_SIMD<SIMDBYTES>::SetFramebufferSize(size_t w, size_
 	}
 	
 	delete this->_framebufferAttributes;
-	this->_framebufferAttributes = new FragmentAttributesBuffer(w * h);
+	this->_framebufferAttributes = new FragmentAttributesBuffer(w * h * 2);
+	this->_SetSmoothBuffers(w * h);
 	
 	const size_t pixCount = (this->_framebufferSIMDPixCount > 0) ? this->_framebufferSIMDPixCount : this->_framebufferPixCount;
 	

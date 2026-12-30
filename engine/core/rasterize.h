@@ -18,6 +18,8 @@
 #ifndef _RASTERIZE_H_
 #define _RASTERIZE_H_
 
+#include <vector>
+
 #include "render3D.h"
 #include "gfx3d.h"
 
@@ -111,6 +113,12 @@ protected:
 	u8 _textureWrapMode;
 	float _textureScaleS, _textureScaleT;
 	s32 _equalTolerance; // DUO POCKET: margin of the "equal" depth test for the current span
+	bool _smooth; // DUO POCKET: the current frame has smooth edges
+	bool _isToleranceKnown; // DUO POCKET: only worked out for the spans that need it
+	const edge_fx_fl *_toleranceEdges[2];
+	float _toleranceSlope[2];
+	s32 _surfaceTolerance; // DUO POCKET: how far apart two parts of a same surface can be inside one pixel
+	float _surfaceSlopeLimit;
 	
 	Render3DError _SetupTexture(const POLY &thePoly, size_t polyRenderIndex);
 	FORCEINLINE FragmentColor _sample(const float u, const float v);
@@ -122,16 +130,26 @@ protected:
 	template<bool SLI, bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK> void _runscanlines(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, const bool isHorizontal, edge_fx_fl *left, edge_fx_fl *right);
 	
 #ifdef ENABLE_SSE2
-	template<bool ISFRONTFACING, bool ISSHADOWPOLYGON> FORCEINLINE void _pixel_SSE2(const POLYGON_ATTR polyAttr, const bool isTranslucent, const size_t fragmentIndex, FragmentColor &dstColor, const __m128 &srcColorf, float invu, float invv, float z, float w);
+	template<bool ISFRONTFACING, bool ISSHADOWPOLYGON> FORCEINLINE void _pixel_SSE2(const POLYGON_ATTR polyAttr, const bool isTranslucent, const size_t fragmentIndex, FragmentColor &dstColor, const __m128 &srcColorf, float invu, float invv, float z, float w, const bool isCoverageKept = false);
 	template<bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK> FORCEINLINE void _drawscanline_SSE2(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, edge_fx_fl *pLeft, edge_fx_fl *pRight);
 #endif
 	
+	template<bool ISFRONTFACING, bool ISSHADOWPOLYGON> FORCEINLINE void _fragment(const POLYGON_ATTR polyAttr, const bool isTranslucent, const size_t fragmentIndex, FragmentColor *dstColor, const __m128 &srcColorf, float invu, float invv, float z, float w);
+	FORCEINLINE bool _shadeSmooth(const POLYGON_ATTR polyAttr, const __m128 &srcColorf, const float invu, const float invv, const float w, FragmentColor &out);
+	template<bool ISFRONTFACING> FORCEINLINE void _writeSmooth(const POLYGON_ATTR polyAttr, const size_t index, FragmentColor &dst, const FragmentColor color, const u32 depth, const u32 coverage, const bool isTranslucent);
+	FORCEINLINE void _pushUnder(const size_t adr, const FragmentColor color);
+	template<bool ISFRONTFACING> void _pixelSmooth(const POLYGON_ATTR polyAttr, const bool isTranslucent, const bool isSampled, const size_t adr, FragmentColor *dstColor, const u32 coverage, const __m128 &srcColorf, const float invu, const float invv, const float z, const float w);
+	template<bool ISFRONTFACING, bool ISSMOOTH> __attribute__((noinline)) size_t _spanOpaque(const POLYGON_ATTR polyAttr, const size_t first, FragmentColor *dstColor, const size_t length, __m128 &coord, __m128 &color, const __m128 coordStep, const __m128 colorStep);
+	template<bool ISFRONTFACING, bool ISTRANSLUCENT> __attribute__((noinline)) void _spanSmooth(const POLYGON_ATTR polyAttr, size_t adr, FragmentColor *dstColor, const size_t length, __m128 coord, __m128 color, const __m128 coordStep, const __m128 colorStep);
+	template<bool SLI, bool ISFRONTFACING> void _shape_smooth(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const CPoly &clippedPoly, const float strength, const float *exact);
 	template<bool SLI, bool ISFRONTFACING> void _drawEdge(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const VERT *a, const VERT *b, const float nearerZ, const float nearerW, const bool isClosed);
 	template<bool SLI, bool ISFRONTFACING> void _drawWireframe(const POLYGON_ATTR polyAttr, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const int vertCount);
 	template<bool SLI, bool ISFRONTFACING> void _drawThin(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const s32 framebufferWidth, const s32 framebufferHeight, const int vertCount);
+	FORCEINLINE void _NeedTolerance();
 	void _SetEqualTolerance(const edge_fx_fl *pLeft, const edge_fx_fl *pRight, const float dzdx, const float dinvwdx, const size_t framebufferHeight);
 	template<int TYPE> FORCEINLINE void _rot_verts();
 	template<bool ISFRONTFACING, int TYPE> void _sort_verts();
+	template<bool ISFRONTFACING> bool _sort_verts(const int type);
 	template<bool SLI, bool ISFRONTFACING, bool ISSHADOWPOLYGON, bool USELINEHACK> void _shape_engine(const POLYGON_ATTR polyAttr, const bool isTranslucent, FragmentColor *dstColor, const size_t framebufferWidth, const size_t framebufferHeight, int type);
 	
 public:
@@ -182,6 +200,10 @@ protected:
 	void _TransformVertices();
 	s32 _GetFlatDepth(const CPoly &poly);
 	void _GetPolygonStates();
+	void _SetSmoothBuffers(const size_t pixelCount);
+	void _SetTinyPolygon(const size_t index, const CPoly &poly, const float *px, const float *py, const float area, const float scale);
+	void _MixSmoothEdges();
+	bool _IsBehindOutline(const size_t i) const;
 	
 	// Base rendering methods
 	virtual Render3DError BeginRender(const GFX3D &engine);
@@ -199,6 +221,18 @@ public:
 	bool isPolyBackFacing[POLYLIST_SIZE];
 	bool isPolyThin[POLYLIST_SIZE]; // DUO POCKET: at most one pixel thick on screen
 	bool isPolyHiddenDot[POLYLIST_SIZE]; // DUO POCKET: single dot, beyond the distance where the console shows them
+	bool isPolyLine[POLYLIST_SIZE]; // DUO POCKET: line or dot, without any surface
+	
+	// DUO POCKET: smooth edges. A pixel crossed by an edge keeps the part it covers (31 = all of it) and the color underneath.
+	// The second half of the attributes and of the coverage belongs to the pixels underneath.
+	bool _enableSmoothEdges;
+	u8 *_coverage;
+	FragmentColor *_colorUnder;
+	u8 *_isOutlineKept; // the pixel crossed by an edge gets drawn without smoothing too
+	size_t _underOffset;
+	float polyStrength[POLYLIST_SIZE]; // coverage of tiny objects is raised, so that they stay in sight
+	s32 polyExact[POLYLIST_SIZE]; // where the exact position of its vertices starts in the list below, or -1
+	std::vector<float> _exactPositions;
 	GFX3D_State *currentRenderState;
 	
 	bool _enableFragmentSamplingHack;

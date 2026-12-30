@@ -38,7 +38,7 @@ def persp(fov, asp, n, f):
 def ortho(l, r, b, t, n, f): return [[2 / (r - l), 0, 0, 0], [0, 2 / (t - b), 0, 0], [0, 0, 2 / (n - f), 0], [(l + r) / (l - r), (b + t) / (b - t), (n + f) / (n - f), 1]]
 class Scene:
     def __init__(s, w=False, manuel=True, d3=0x9, fond=0x7fff & rgb(4, 6, 12), clair=None, prof=0x7fff, aa=False):
-        s.tard = (0, 0, 0, 0); s.L = []; s.pre = []; s.dt = bytearray(); s.dp = bytearray(); s.w = w; s.man = manuel; s.d3 = d3 | (0x10 if aa else 0); s.fond = fond; s.clair = clair if clair is not None else (rgb(3, 4, 8) | 31 << 16 | 63 << 24); s.prof = prof; s.r(0x580, 0xbfff0000)
+        s.tard = (0, 0, 0, 0); s.L = []; s.pre = []; s.dt = bytearray(); s.dp = bytearray(); s.w = w; s.man = manuel; s.d3 = d3 | (0x10 if aa or os.environ.get('LISSAGE') else 0); s.fond = fond; s.clair = clair if clair is not None else (rgb(3, 4, 8) | 31 << 16 | 63 << 24); s.prof = prof; s.r(0x580, 0xbfff0000)
     def r(s, a, *v):
         for x in v: s.L.append((a, x & 0xffffffff))
         return s
