@@ -7,6 +7,8 @@ cd "$(dirname "$0")/.."
 [ "$(git branch --show-current)" = preprod ] || { echo "Se placer d'abord sur la branche preprod."; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Enregistrer d'abord les changements (git commit)."; exit 1; }
 python3 app/build.py --preprod
+intrus=$(find docs/preprod -type f | grep -Ev '^docs/preprod/(\.nojekyll|index\.html|manifest\.webmanifest|sw\.js|version\.json|icons/[a-z0-9-]+\.png|fond/soie-(large|haut)-[0-9a-f]{8}\.mp4)$' || true)
+[ -z "$intrus" ] || { echo "Arret : fichiers etrangers dans docs/preprod : $intrus"; exit 1; }
 git fetch -q origin main
 d=$(mktemp -d); trap 'git worktree remove --force "$d" >/dev/null 2>&1 || true' EXIT
 git worktree add -q --detach "$d" origin/main

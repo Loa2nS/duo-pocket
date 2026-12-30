@@ -84,7 +84,7 @@ Dans le stockage du navigateur ou de l'app installée, sur chaque appareil. L'ap
 | `desktop/` | L'application Mac et Windows (Electron). Elle contient la même page que le site, avec sa fenêtre, ses autorisations et ses mises à jour (`main.js`). |
 | `engine/` | Moteur DeSmuME modifié et son pont vers le navigateur (`port.cpp`). Les changements sont dans `duo-pocket.patch`. Version compilée dans `dist/`. |
 | `archive/` | Lecture des archives : libarchive et liblzma. |
-| `art/`, `fonts/` | Fonds, dont la boucle vidéo, icônes, démo, polices. |
+| `art/`, `fonts/` | Fonds, dont les deux boucles vidéo (`ruban.py` fabrique celle du téléphone), icônes, démo, polices. |
 | `test/` | Tests automatiques, dont une synchronisation à deux appareils contre un faux GitHub. |
 | `test/rendu/` | Banc d'essai du rendu 3D : 200 scènes sur cartouche de test (`scenes.py`), rejouées dans le moteur (`moteurs.mjs`) et comparées à une référence (`compare.py`). `LISSAGE=1` produit les mêmes scènes avec les bords lissés. |
 

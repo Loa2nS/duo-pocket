@@ -7,7 +7,7 @@ here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here);
 VERSION = '2.1.3'; ENGINE_ID = 'desmume-1'
 rd = lambda p, m='r': open(p, m, **({} if 'b' in m else {'encoding': 'utf-8'})).read()
 b64 = lambda b: base64.b64encode(b).decode()
-PRE = '--preprod' in sys.argv; NUMERO = 1  # numero de la preprod : a augmenter a chaque mise en ligne d'essai
+PRE = '--preprod' in sys.argv; NUMERO = 2  # numero de la preprod : a augmenter a chaque mise en ligne d'essai
 if PRE: out += '/preprod'; VERSION += f' préprod {NUMERO}'
 NOM = 'Duo Preprod' if PRE else 'Duo Pocket'
 # Les deux versions sont sur le meme site : le navigateur leur donnerait la meme base, les memes fichiers de jeu et le meme cache.
