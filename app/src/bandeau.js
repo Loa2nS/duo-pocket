@@ -12,13 +12,13 @@ const Band = {
   // Contenu du bandeau, dessine a sa taille reelle : les grands elements s'y superposent en arrivant, puis lui laissent la place
   make(g, t, res) {
     return h('div.ban', null, h('button.mini', { 'aria-label': 'Remonter en haut de la page', onclick: () => this.top() }, h('img', { src: coverOf(g), alt: '' })),
-      h('div.tx', { 'aria-hidden': 'true' }, h('b', null, g.title), h('small', null, t ? `Dernière partie ${when(t)}` : 'Jamais lancé')), h('button.go2', { 'aria-label': res ? 'Reprendre' : 'Jouer', onclick: () => Lib.play(g.id) }, ic('play', 20)));
+      h('button.tx', { tabindex: -1, 'aria-hidden': 'true', onclick: () => this.top() }, h('b', null, g.title), h('small', null, t ? `Dernière partie ${when(t)}` : 'Jamais lancé')), h('button.go2', { 'aria-label': res ? 'Reprendre' : 'Jouer', onclick: () => Lib.play(g.id) }, ic('play', 20)));
   },
   // Releve les places naturelles. A refaire quand la fiche ou l'ecran change.
   measure() {
     const lib = $('#lib'), hero = $('#hero'), bar = $('.bar'), cov = $('.cov', hero), on = !!cov && innerWidth < 760 && innerHeight > innerWidth, px = v => parseFloat(v) || 0;
     for (const e of $$('.cov,.inf *,.ban,.ban *', hero)) if (e.style) for (const k of ['transform', 'opacity', 'borderRadius', 'clipPath']) if (e.style[k]) e.style[k] = '';
-    hero.classList.remove('bas'); lib.classList.toggle('pli', on); this.on = on; this.s = -1; this.ar = 0; if (!on) return;
+    hero.classList.remove('bas', 'pret'); lib.classList.toggle('pli', on); this.on = on; this.s = -1; this.ar = 0; if (!on) return;
     const p = hero.previousElementSibling, y0 = p.offsetTop + p.offsetHeight + px(getComputedStyle(p).marginBottom); hero.style.setProperty('--y0', y0 - px(getComputedStyle(lib).paddingTop) + 'px');
     const cb = getComputedStyle(bar), B = px(cb.paddingTop), W = hero.clientWidth, q = s => $(s, hero), D = 44, T2 = B - 48 - y0, T1 = T2 + 6, gap = 16;
     this.S2 = Math.max(120, y0 + hero.offsetHeight + px(cb.marginTop)); const C1 = 104, w1 = W - C1 - gap;
@@ -49,8 +49,8 @@ const Band = {
     const { S1, S2, c, l, g, ban, pas } = this, mix = (a, b, t) => a + (b - a) * t, v = clamp((s - S1) / (S2 - S1), 0, 1), fin = s >= S2 - .5;
     const put = (e, x, y, k) => { e.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${k.toFixed(4)})`; }, vis = (e, o) => { e.style.opacity = o >= 1 ? '' : o.toFixed(3); };
     const etapes = (a, b, c, d = .3, f = d) => s < S1 ? mix(a, b, pas(s / S1, d, f)) : mix(b, c, pas(v));
-    $('#hero').classList.toggle('bas', fin);
-    if (this.calme) { // sans animation : la fiche defile normalement, le bandeau apparait quand elle est partie
+    const calme = this.calme, H = $('#hero').classList; H.toggle('bas', fin); H.toggle('pret', calme ? s > S2 - 35 : this.bas); // pret : le texte du bandeau repond, comme la jaquette
+    if (calme) { // sans animation : la fiche defile normalement, le bandeau apparait quand elle est partie
       const o = pas((s - S2 + 70) / 70); for (const r of [{ e: c.e }, ...l]) { put(r.e, 0, -s, 1); vis(r.e, 1 - o); } for (const e of ban.e.querySelectorAll('.mini,b,small,.go2')) e.style.opacity = o; return;
     }
     // Jaquette : elle retrecit sans pause d'un bout a l'autre, rejoint la gauche, puis le haut
